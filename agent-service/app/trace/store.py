@@ -34,6 +34,7 @@ serialised explicitly so the value checked by the secret guard is the value that
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -64,7 +65,26 @@ from app.trace.errors import (
     TerminalRunError,
 )
 
-__all__ = ["PostgresRunStore", "RunStore", "allowed_transitions", "guard_error_code", "new_run_id"]
+__all__ = [
+    "OperationsRunMetrics",
+    "PostgresRunStore",
+    "RunStore",
+    "allowed_transitions",
+    "guard_error_code",
+    "new_run_id",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class OperationsRunMetrics:
+    """Aggregate run facts for one half-open UTC time window."""
+
+    total_runs: int
+    successful_runs: int
+    failed_runs: int
+    auto_resolved_runs: int
+    terminal_runs: int
+
 
 #: The run lifecycle. ``RUNNING`` may reach any waiting or terminal status; a waiting run may return
 #: to ``RUNNING`` (that *is* the resume) or end without further work; terminal statuses have no
@@ -293,6 +313,9 @@ class RunStore:
     def list_checkpoints(self, run_id: UUID) -> list[CheckpointRecord]:
         raise NotImplementedError
 
+    def operations_metrics(self, *, started_at: datetime, before: datetime) -> OperationsRunMetrics:
+        raise NotImplementedError
+
 
 class PostgresRunStore(RunStore):
     """Run/checkpoint/trace persistence against ``agent.*`` (owned by this service).
@@ -416,6 +439,39 @@ class PostgresRunStore(RunStore):
             if cursor.fetchone() is None:
                 raise RunNotFoundError(str(run_id))
         raise RunForbiddenError(run_id=str(run_id), owner_id=owner_id)
+
+    def operations_metrics(self, *, started_at: datetime, before: datetime) -> OperationsRunMetrics:
+        """Count lifecycle outcomes without reading or returning any customer's run payload."""
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    count(*) AS total_runs,
+                    count(*) FILTER (WHERE status = 'COMPLETED') AS successful_runs,
+                    count(*) FILTER (WHERE status IN ('FAILED', 'SAFE_STOP')) AS failed_runs,
+                    count(*) FILTER (
+                        WHERE status = 'COMPLETED'
+                          AND COALESCE(state_json #>> '{approval,approval_request_id}', '') = ''
+                          AND COALESCE(state_json ->> 'support_ticket_id', '') = ''
+                    ) AS auto_resolved_runs,
+                    count(*) FILTER (
+                        WHERE status IN ('COMPLETED', 'ESCALATED', 'FAILED', 'SAFE_STOP')
+                    ) AS terminal_runs
+                FROM agent.agent_runs
+                WHERE started_at >= %s AND started_at < %s
+                """,
+                (started_at, before),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            raise RunStoreError("operations metrics query returned no row")
+        return OperationsRunMetrics(
+            total_runs=row["total_runs"],
+            successful_runs=row["successful_runs"],
+            failed_runs=row["failed_runs"],
+            auto_resolved_runs=row["auto_resolved_runs"],
+            terminal_runs=row["terminal_runs"],
+        )
 
     def list_tool_traces(self, run_id: UUID) -> list[ToolTraceRecord]:
         """Every recorded tool call for a run, in step order.

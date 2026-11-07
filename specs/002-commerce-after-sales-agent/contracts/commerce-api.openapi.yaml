@@ -1,8 +1,24 @@
 openapi: 3.1.0
 info:
   title: CommerceAgent Business Backend API
-  version: 0.2.10
+  version: 0.2.12
   description: |
+    ## Local login (T096) — the only anonymous endpoint
+
+    `POST /auth/login` verifies a BCrypt hash stored on the authoritative `commerce.users` row and
+    returns the same HS256 Bearer token the fixture issuer produced. It exists so the product surface
+    can have a login page instead of a "paste a token" box.
+
+    * Every rejection — unknown username, wrong password, no stored credential, disabled account —
+      returns the **same** `401 AUTH_REQUIRED` and the **same** message. A login endpoint that answers
+      "no such user" is a username oracle.
+    * A principal whose `password_hash` is NULL cannot log in at all (fail closed). That is what an
+      externally provisioned identity looks like here; provisioning itself stays outside this service.
+    * The response carries `role` for the client's navigation only. Authorization still reads the role
+      from the database on every request, so the token itself asserts nothing but the subject.
+    * Deliberately out of scope: registration, password reset, lockout/rate limiting, MFA, sessions,
+      refresh tokens. In a real deployment the credential belongs to an external identity provider.
+
     ## Write-path idempotency (T021)
 
     `POST /refunds` (and, later, `POST /returns`) is the only place in this API where a retry can cost
@@ -58,6 +74,51 @@ info:
 servers:
   - url: http://commerce-backend:8080/api/v1
 paths:
+  /operations/metrics:
+    get:
+      summary: Get commerce-side operator dashboard metrics
+      description: APPROVER or SUPPORT only. Returns aggregate queue sizes and no customer payloads.
+      responses:
+        '200':
+          description: Current commerce-side queue sizes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [openSupportTickets, pendingApprovals, asOf]
+                properties:
+                  openSupportTickets: { type: integer, minimum: 0 }
+                  pendingApprovals: { type: integer, minimum: 0 }
+                  asOf: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      summary: Local login (anonymous, T096)
+      description: |
+        Verifies the password against the BCrypt hash on the authoritative `commerce.users` row and
+        returns a Bearer token for that principal. This is the only endpoint that may be called without
+        a token, which is why it states `security: []` explicitly rather than inheriting the global
+        bearer requirement.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Bearer token for the authenticated principal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401':
+          $ref: '#/components/responses/Error'
+          description: |
+            AUTH_REQUIRED for every credential failure — unknown username, wrong password, no stored
+            credential, disabled account. The `message` MUST be identical across those cases; a login
+            endpoint that distinguishes them is a username oracle.
   /me:
     get:
       summary: Get authoritative authenticated principal
@@ -511,6 +572,24 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+    LoginResponse:
+      type: object
+      required: [token, userId, role, expiresAt]
+      properties:
+        token: { type: string }
+        userId: { type: string }
+        role:
+          type: string
+          description: >-
+            Returned for client navigation only. Authorization resolves the role from the database on
+            every request, so this value is not an authorization claim.
+        expiresAt: { type: string, format: date-time }
     CurrentPrincipal:
       type: object
       required: [userId, role]

@@ -103,4 +103,15 @@
 		<Field name="fixtureLoader"/>
 		<Bug pattern="EI_EXPOSE_REP2"/>
 	</Match>
+	<!-- Private final Spring JdbcTemplate collaborators; neither class exposes the reference. -->
+	<Match>
+		<Class name="com.seventeen17.commerceagent.operations.OperationsMetricsService"/>
+		<Field name="jdbcTemplate"/>
+		<Bug pattern="EI_EXPOSE_REP2"/>
+	</Match>
+	<Match>
+		<Class name="com.seventeen17.commerceagent.security.DemoCredentialSeeder"/>
+		<Field name="jdbcTemplate"/>
+		<Bug pattern="EI_EXPOSE_REP2"/>
+	</Match>
 </FindBugsFilter>

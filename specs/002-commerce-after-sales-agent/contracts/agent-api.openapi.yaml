@@ -1,10 +1,38 @@
 openapi: 3.1.0
 info:
   title: CommerceAgent Agent API
-  version: 0.2.2
+  version: 0.2.3
 servers:
   - url: http://agent-service:8000/api/v1
 paths:
+  /agent/operations/metrics:
+    get:
+      summary: Get today's aggregate Agent run metrics
+      description: APPROVER or SUPPORT only. The auto-resolution ratio includes numerator, denominator, and definition.
+      responses:
+        '200':
+          description: Current UTC-day Agent metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs_today, successful_runs_today, failed_runs_today, auto_resolution, window_started_at, as_of]
+                properties:
+                  runs_today: { type: integer, minimum: 0 }
+                  successful_runs_today: { type: integer, minimum: 0 }
+                  failed_runs_today: { type: integer, minimum: 0 }
+                  auto_resolution:
+                    type: object
+                    required: [numerator, denominator, rate, definition]
+                    properties:
+                      numerator: { type: integer, minimum: 0 }
+                      denominator: { type: integer, minimum: 0 }
+                      rate: { type: [number, 'null'], minimum: 0, maximum: 1 }
+                      definition: { type: string }
+                  window_started_at: { type: string, format: date-time }
+                  as_of: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /agent/runs:
     post:
       summary: Create an Agent run from a natural-language after-sales request

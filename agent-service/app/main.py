@@ -39,6 +39,7 @@ from fastapi import FastAPI, Request
 from app.api.dev_t030 import router as dev_t030_router
 from app.api.dev_t031 import router as dev_t031_router
 from app.api.dev_tools import router as dev_tools_router
+from app.api.operations import router as operations_router
 from app.api.runs import GraphRunDriver, RunDriver
 from app.api.runs import router as runs_router
 from app.clients.commerce_client import CommerceClient
@@ -139,6 +140,7 @@ def create_app(
         app.state.run_driver = run_driver
 
     app.include_router(runs_router, prefix="/api/v1")
+    app.include_router(operations_router, prefix="/api/v1")
     app.include_router(dev_tools_router, prefix="/api/v1")
     app.include_router(dev_t030_router, prefix="/api/v1")
     app.include_router(dev_t031_router, prefix="/api/v1")

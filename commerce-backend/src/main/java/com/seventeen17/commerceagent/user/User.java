@@ -47,6 +47,14 @@ public class User {
     @Column(name = "status", length = 20, nullable = false)
     private UserStatus status;
 
+    /**
+     * T096: BCrypt hash for the local login endpoint. NULL means password login is unavailable for this
+     * principal (every externally-provisioned user looks like that), and the login endpoint fails closed
+     * on it. Kept off any read model: it must never reach a response body.
+     */
+    @Column(name = "password_hash", length = 100)
+    private String passwordHash;
+
     @Generated(event = EventType.INSERT)
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -55,11 +63,17 @@ public class User {
     protected User() {}
 
     public static User create(String id, String username, UserRole role) {
+        return create(id, username, role, null);
+    }
+
+    /** T096: same as above plus the local/demo credential hash. */
+    public static User create(String id, String username, UserRole role, String passwordHash) {
         User user = new User();
         user.id = id;
         user.username = username;
         user.role = role;
         user.status = UserStatus.ACTIVE;
+        user.passwordHash = passwordHash;
         return user;
     }
 
@@ -85,6 +99,15 @@ public class User {
 
     public void setStatus(UserStatus status) {
         this.status = status;
+    }
+
+    /** T096: read by the login endpoint only. Never serialized into a response body. */
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public Instant getCreatedAt() {

@@ -6,11 +6,12 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -19,7 +20,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** T011：无状态 Bearer JWT 安全基线。 */
+/** T011：无状态 Bearer JWT 安全基线。T096 增加了唯一一个匿名端点：本地登录。 */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfig {
@@ -36,6 +37,11 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        // T096: the one endpoint that must be reachable without a token. It is listed
+                        // explicitly (rather than by pattern) so the anonymous surface stays auditable
+                        // by reading this file: no other path becomes public by accident.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
+                        .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/**")
@@ -56,6 +62,8 @@ public class SecurityConfig {
                         .hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/approvals/*/decision")
                         .hasRole("APPROVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/operations/metrics")
+                        .hasAnyRole("APPROVER", "SUPPORT")
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions
@@ -82,12 +90,27 @@ public class SecurityConfig {
         return decoder;
     }
 
-    /** 只给本地 fixture/dev/eval 使用；生产环境应由独立身份提供方签发 token。 */
+    /**
+     * HS256 encoder, now present in every profile because the login endpoint signs the token it hands
+     * back. What changed is *who owns the credential*, not the trust model: the signing key is still
+     * configuration, and provisioning a password hash is still external (dev fixtures, or an IdP in a
+     * real deployment). Before T096 this bean lived behind {@code @Profile({"dev","test","eval"})},
+     * which only expressed "no one signs tokens in production" -- true while the only issuer was a
+     * fixture helper.
+     */
     @Bean
-    @Profile({"dev", "test", "eval"})
-    JwtEncoder localJwtEncoder(SecretKey jwtSecretKey) {
+    JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
         return NimbusJwtEncoder.withSecretKey(jwtSecretKey)
                 .algorithm(MacAlgorithm.HS256)
                 .build();
+    }
+
+    /**
+     * Password hashing for the local login endpoint. BCrypt with the library defaults; the stored value
+     * lives in {@code commerce.users.password_hash} and is verified by {@code AuthController} only.
+     */
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 }
