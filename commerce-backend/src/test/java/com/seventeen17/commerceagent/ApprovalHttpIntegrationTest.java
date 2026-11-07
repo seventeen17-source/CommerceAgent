@@ -386,6 +386,37 @@ class ApprovalHttpIntegrationTest {
                 .andExpect(jsonPath("$.errorCode").value("APPROVAL_NOT_FOUND"));
     }
 
+    @Test
+    void decisionSucceedsWhenStoredRunIdIsNotAUuid() throws Exception {
+        // Regression: approval_requests.run_id is an opaque VARCHAR(64) correlation id (V006), while
+        // audit_logs.run_id is a UUID. A row created outside the Agent runtime (a UI harness or a
+        // hand-seeded fixture) may carry a non-UUID correlation id; deciding it must still succeed
+        // instead of becoming an INTERNAL_ERROR thrown by UUID.fromString at the audit boundary.
+        seedHighRiskOrder(ORDER_ID, CUSTOMER_ID);
+        String approvalId = createApproval(token(CUSTOMER_ID));
+        String approverToken = tokenWithRole(APPROVER_ID, UserRole.APPROVER);
+
+        jdbcTemplate.update(
+                "UPDATE commerce.approval_requests SET run_id = ? WHERE id = ?", "ui-test-not-a-uuid", approvalId);
+
+        decide(approverToken, approvalId, "APPROVE")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        assertEquals(
+                "APPROVED",
+                approvalRepository
+                        .findById(approvalId)
+                        .orElseThrow()
+                        .getStatus()
+                        .name());
+        assertEquals(
+                1,
+                auditRepository
+                        .findByActionAndResourceIdOrderByCreatedAtAsc("APPROVAL_DECIDED", approvalId)
+                        .size());
+    }
+
     private String createApproval(String customerToken) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/approvals")
                         .header("Authorization", "Bearer " + customerToken)

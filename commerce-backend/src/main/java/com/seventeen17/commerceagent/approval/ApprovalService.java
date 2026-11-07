@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,8 @@ public class ApprovalService {
     private static final String AUDIT_APPROVAL_REQUESTED = "APPROVAL_REQUESTED";
     private static final String AUDIT_APPROVAL_DECIDED = "APPROVAL_DECIDED";
     private static final String AUDIT_APPROVAL_EXPIRED = "APPROVAL_EXPIRED";
+
+    private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);
 
     private final ApprovalRequestRepository approvalRepository;
     private final EligibilityService eligibilityService;
@@ -185,7 +189,7 @@ public class ApprovalService {
                 AUDIT_APPROVAL_DECIDED,
                 "APPROVAL",
                 saved.getId(),
-                UUID.fromString(saved.getRunId()),
+                correlationRunId(saved.getRunId()),
                 saved.getStatus().name(),
                 auditMetadata(saved)));
 
@@ -204,10 +208,32 @@ public class ApprovalService {
                 AUDIT_APPROVAL_EXPIRED,
                 "APPROVAL",
                 saved.getId(),
-                UUID.fromString(saved.getRunId()),
+                correlationRunId(saved.getRunId()),
                 ApprovalStatus.EXPIRED.name(),
                 auditMetadata(saved)));
         return true;
+    }
+
+    /**
+     * Maps the approval row's opaque correlation id onto the audit log's UUID projection.
+     *
+     * <p>{@code approval_requests.run_id} is an opaque {@code VARCHAR(64)} correlation id that Java
+     * deliberately does not authorise on (see V006), whereas {@code audit_logs.run_id} is a UUID. A row
+     * may be produced outside the Agent runtime (a UI harness or a hand-seeded fixture) with a non-UUID
+     * correlation id, so parsing it unconditionally would turn an otherwise valid decision into an
+     * INTERNAL_ERROR 500. Unmappable provenance is recorded as "unknown" (NULL) rather than failing the
+     * business operation.
+     */
+    private static UUID correlationRunId(String runId) {
+        if (runId == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(runId);
+        } catch (IllegalArgumentException exception) {
+            log.warn("Approval run_id '{}' is not a UUID; recording unknown audit provenance", runId);
+            return null;
+        }
     }
 
     /**
