@@ -1,4 +1,8 @@
-"""Cross-owner aggregate metrics for the authenticated operator dashboard."""
+"""Cross-owner, read-only operator views: aggregate metrics and single-run replay.
+
+Every handler checks the role *before* touching the store. A customer request therefore never
+loads another principal's run into this process, not even to discard it.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 
 from app.agent.state import PrincipalRole
+from app.api.runs import AgentRunView, RunEvent, _http_error_for, _parse_run_id, _timeline, _view
 from app.security.dependencies import AuthenticatedCall, authenticate, get_run_store
+from app.trace.errors import RunNotFoundError
 
 if TYPE_CHECKING:
+    from app.trace.checkpoint import RunRecord
     from app.trace.store import RunStore
 
 router = APIRouter(
@@ -45,10 +52,45 @@ class AgentOperationsMetrics(BaseModel):
     as_of: datetime
 
 
+_OPERATOR_ROLES = frozenset({PrincipalRole.APPROVER, PrincipalRole.SUPPORT})
+
+
+def _require_operator(call: AuthenticatedCall) -> None:
+    """Role gate for every operations endpoint, applied before anything is read.
+
+    A customer gets 403 here even for their own run: ownership is not the question on this surface,
+    and customers already have the owner-scoped ``/agent/runs`` endpoints.
+    """
+    if call.principal.role not in _OPERATOR_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ACCESS_DENIED")
+
+
+def _any_run(store: RunStore, raw_run_id: str) -> RunRecord:
+    """Read any principal's run. Only reachable after :func:`_require_operator`."""
+    run_id = _parse_run_id(raw_run_id)
+    try:
+        return store.get_run(run_id)
+    except RunNotFoundError as exc:
+        raise _http_error_for(exc, raw_run_id) from exc
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: str, call: AuthenticatedDep, store: StoreDep) -> AgentRunView:
+    """Read-only operator view of one run, with the same projection the owner sees."""
+    _require_operator(call)
+    return _view(_any_run(store, run_id))
+
+
+@router.get("/runs/{run_id}/trace")
+async def get_trace(run_id: str, call: AuthenticatedDep, store: StoreDep) -> list[RunEvent]:
+    """Read-only operator view of one run's timeline, identical in shape to the owner's trace."""
+    _require_operator(call)
+    return _timeline(store, _any_run(store, run_id))
+
+
 @router.get("/metrics", response_model=AgentOperationsMetrics)
 async def metrics(call: AuthenticatedDep, store: StoreDep) -> AgentOperationsMetrics:
-    if call.principal.role not in {PrincipalRole.APPROVER, PrincipalRole.SUPPORT}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ACCESS_DENIED")
+    _require_operator(call)
 
     now = datetime.now(UTC)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)

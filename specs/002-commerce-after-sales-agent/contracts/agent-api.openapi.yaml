@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CommerceAgent Agent API
-  version: 0.2.3
+  version: 0.2.4
 servers:
   - url: http://agent-service:8000/api/v1
 paths:
@@ -33,6 +33,38 @@ paths:
                   as_of: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+  /agent/operations/runs/{runId}:
+    get:
+      summary: Read any principal's run (operator, read-only)
+      description: APPROVER or SUPPORT only. The role is checked before the run is read, so a CUSTOMER receives 403 ACCESS_DENIED even for a run they own (customers use /agent/runs/{runId}). Same AgentRunView projection the owner sees; no write or resume capability.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Run state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentRunView' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /agent/operations/runs/{runId}/trace:
+    get:
+      summary: Read any principal's run timeline (operator, read-only)
+      description: APPROVER or SUPPORT only, role checked before any read. Same RunEvent timeline as /agent/runs/{runId}/trace; no hidden chain-of-thought, auth token, or secret value is returned.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Trace timeline
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RunEvent' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /agent/runs:
     post:
       summary: Create an Agent run from a natural-language after-sales request
