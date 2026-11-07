@@ -28,12 +28,15 @@
 | 5 | **Safety Center**（核心） | P06 Recovery Center | 企业 |
 | 6 | Enterprise Dashboard | P07 Analytics | 企业 |
 
-**独立入口（不进入 Console 导航）**
+**单一登录与角色分流（2026-10-13 裁决修订）**
 
-- **Customer Portal**（P02）：`#/portal`。它是**发起入口**，不是后台。保留原因是权限事实：`POST /agent/runs` 需要客户身份且 Run 是 owner-scoped，APPROVER 读不到客户 Run（`data-contract.md:19`）。删掉它，浏览器就发不出真实 Run。
+- 只有**一个登录页** `#/login`：账号 + 密码 → Java `POST /api/v1/auth/login` 返回 `{ token, userId, role, expiresAt }`。
+- 登录成功后**按后端返回的角色分流**：`CUSTOMER` → `#/portal`；`APPROVER` → `#/console/mission`。
+- **不做**：两套登录页、登录后的身份切换开关、角色下拉、独立子域。换身份 = 退出后重新登录。
+- 角色权威来自 Java 数据库（`GET /api/v1/me` 每次请求重新解析）；前端不硬编码角色，也不把角色当授权。
+- **越权深链**：客户打开 `#/console/*`、审批员打开 `#/portal/*` → 显示「当前身份无此入口（权限由后端判定）」，不静默跳转、不伪装可用；审批员读客户 Run / 订单 / 物流被拒时显示可解释的 403，**不得降级成空数据**。
+- **Customer Portal**（`#/portal`）必须保留，原因是权限事实：`POST /agent/runs` 需要客户身份且 Run 是 owner-scoped，APPROVER 读不到客户 Run（`data-contract.md:19`）。删掉它，浏览器就发不出真实 Run。
 - **Flow Playground**：`#/dev/playground`，仅开发环境可见，保留 T016 起的既有验收能力。
-
-**入口形态决定**：采用**同一 Web 应用的两个独立子路径**（`#/portal` 与 `#/console`），**不做登录页身份切换、不做独立子域**。理由：Demo 需要“客户提交 → Agent 处理 → 企业查看”的清晰叙事；子域会引入 DNS、多部署、CORS 与登录同步成本，当前阶段不需要。
 
 **侧栏底部**：当前身份（角色 / userId 来源）、退出登录、版本与数据范围说明。
 **顶栏右侧**：系统健康（仅真实探测结果，否则“状态未获取”）、当前数据范围与 `asOf`、Demo 标识（Demo 场景常驻）。
@@ -43,6 +46,13 @@
 ## 2. 路由设计
 
 Hash 路由。**路由只存 ID 与筛选**，不放 token、请求原文、授权金额、幂等键（`design-system.md:45`）。
+
+**登录与入口分发**
+
+| 路由 | 页面 | 行为 |
+|---|---|---|
+| `#/login` | P00 登录 | 账号 + 密码；成功后按 `role` 分流：`CUSTOMER` → `#/portal`，`APPROVER` → `#/console/mission`；未知 role 停在登录页并说明无法判定入口 |
+| `#/` | 入口分发 | 未认证 → `#/login`；已认证 → 按 `role` 进入对应端口根（不做手动选择） |
 
 **Customer Portal**
 
@@ -63,8 +73,6 @@ Hash 路由。**路由只存 ID 与筛选**，不放 token、请求原文、授�
 | `#/console/collaboration` | P05 Human Collaboration | `?approvalId=:id`；无参时列表默认 `PENDING` |
 | `#/console/safety` | P06 Safety Center | `?runId=:id&kind=failure\|recovery\|unknown` |
 | `#/console/enterprise` | P07 Enterprise Dashboard | `?range=…&metric=…`；样本钻取回 `#/console/runs/:runId` |
-| `#/dev/playground` | Flow Playground | 仅开发环境 |
-| `#/` | 入口分发 | 客户身份 → `#/portal`；企业/审批身份 → `#/console/mission` |
 
 **通用行为**：深链接先认证再授权读取；返回列表恢复筛选与滚动；切换身份立即清空 Run/订单/消息与缓存，旧响应按 identity generation 丢弃；`COMPLETED` 不等于写入成功，页面不得据此推导结论。
 

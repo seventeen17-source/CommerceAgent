@@ -266,7 +266,9 @@ US5、US6、独立 Trace 页面、Eval Dashboard、MCP、额外基础设施不�
 
 ## UI-1.0 配套任务增量
 
-编号不等于施工顺序，依赖见ui/acceptance.md；以下均为未验收任务。
+编号不等于施工顺序，依赖见ui/acceptance.md；除 T096 外均为未验收任务。
+
+- [X] T096 [US7] 本地登录与只读运营聚合指标。**层**：Java Business + Agent API + Data。**交付**：`POST /api/v1/auth/login`（`AuthController`、`V009__user_credentials.sql` 可空 `password_hash`、`DemoCredentialSeeder` 仅 dev/eval 为空哈希行播种 `demo1234`）；Java `GET /api/v1/operations/metrics`（APPROVER/SUPPORT：`openSupportTickets/pendingApprovals/asOf`）；Agent `GET /api/v1/agent/operations/metrics`（APPROVER/SUPPORT：UTC 当日 `runs_today/successful_runs_today/failed_runs_today/auto_resolution{numerator,denominator,rate,definition}`）；契约 `commerce-api` 0.2.10→0.2.12、`agent-api` 0.2.2→0.2.3。→ **已验收（2026-11-06）**：Java `mvnw.cmd clean verify` **BUILD SUCCESS**（236 tests，含 `AuthLoginIntegrationTest` 3/3、`ApprovalHttpIntegrationTest` 14/14；SpotBugs 0）；Python `ruff check` 通过、`ruff format --check` 107 files、`mypy app` 53 files、`pytest -q` **599 passed, 7 skipped**。**已知取舍**：`JwtEncoder` 不再限 profile（登录需签发）；生产无播种哈希，登录对 NULL 哈希 fail closed；无限流/锁定。**不做**：注册、找回密码、刷新令牌。**分支**：`feat/auth-login-and-ops-metrics`。
 
 - [ ] T097 [US7] 运营读取与指标契约设计。**层**：Agent API/Java只读权限。**依赖**：T084。**交付**：ui/data-contract.md各目标路由、角色、白名单、绑定、分页、指标和错误合同，复核既有改动避免重复接口。**验收**：七页字段/按钮都有现有来源或T098具体增量，无悬空项，无写权限扩大；设计不宣称已发布。**分支**：feat/operator-read-contract-design。
 - [ ] T098 [US7] 最小运营读取及本人Run列表。**层**：Agent/Java/Data。**依赖**：T097/T085/T086，Trace依赖T092投影。**交付**：operations Run列表/详情/trace/metrics、owner列表、Case与审批上下文；契约同批升版。**验收**：Customer跨owner拒绝、角色负例、稳定分页、绑定与白名单、生产查询证据；不扩大写端权限；Java改动clean verify BUILD SUCCESS。**指标口径**：N/T/V/A/H/R/S按pages.md；A 必须能分解为“未越界自主执行并核验成功”与“无需资金动作的自主完成”；若要在界面上显示审批阈值数值，须与 Java 决策同批发布 `approval_threshold` 并升版契约，不得前端填示例值。**不做**：接单写、终态解除、直接资金写。**工单上下文（Support Ticket Context API，不单列任务）**：`GET /api/v1/support-tickets/{id}`，后续可加 `/timeline`、`/evidence`；属 Case Context 的数据支撑，不是新业务能力。**分支**：feat/operator-read-models。
