@@ -2,7 +2,7 @@ datasetVersion: v1
 dataset: us5_live_gate
 description: >-
   T063 跨服务 live Gate：US5 的两条 spec 独立验收场景，跑在真实 Java + PostgreSQL + Agent 上
-  （端口由 EVAL_JAVA_BASE / EVAL_AGENT_BASE 决定，默认 8080 / 8000），
+  （端口由 EVAL_JAVA_BASE / EVAL_AGENT_BASE 决定，默认 8080 / 8700），
   而不是 in-process 的脚本化 Tool 边界（那是 us5_failure_recovery.json 的职责）。
 
   两条 case 共用同一个物理世界（order-001：customer-001 的 SHIPPED ELECTRONICS 订单，物流已停滞远超 48 小时），

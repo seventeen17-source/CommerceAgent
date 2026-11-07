@@ -33,11 +33,11 @@ export default defineConfig({
       // every /agent/runs call came back 404 from FastAPI -- a 404 that looks like "route missing"
       // rather than "proxy path wrong", which is exactly why the check is end-to-end.
       '/agent': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8700',
         changeOrigin: false,
         rewrite: (path) => path.replace(/^\/agent/, '/api/v1/agent'),
       },
-      '/health': { target: 'http://127.0.0.1:8000', changeOrigin: false },
+      '/health': { target: 'http://127.0.0.1:8700', changeOrigin: false },
       // T024 page-level acceptance: call the Java business authority directly from :5173.
       // This is intentionally a Java API validation path, not the final Agent Tool path.
       '/commerce': {

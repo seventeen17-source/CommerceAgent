@@ -2,7 +2,7 @@
 
 Why this exists instead of just running ``uvicorn app.main:app``
 ----------------------------------------------------------------
-The browser chain (5173 → Vite proxy → 8000) needs the Agent API up, and the full chain also needs
+The browser chain (5173 → Vite proxy → 8700) needs the Agent API up, and the full chain also needs
 Java on 8080 with a token this project can verify. Right now the real Java service accepts tokens
 signed with the committed dev secret; whether it is running, and with which configuration, is an
 environment fact this check should not depend on.
@@ -128,4 +128,4 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "mint":
         print(mint(sys.argv[2] if len(sys.argv) > 2 else "customer-001", AgentSettings()))
     else:
-        uvicorn.run(build_app(), host="127.0.0.1", port=8000, log_level="info")
+        uvicorn.run(build_app(), host="127.0.0.1", port=8700, log_level="info")

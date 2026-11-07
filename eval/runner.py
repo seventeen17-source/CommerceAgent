@@ -65,7 +65,7 @@ from scorers.business_state import (
     score_support_ticket_state,
 )
 
-AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8000/api/v1/agent")
+AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8700/api/v1/agent")
 JAVA_BASE = os.environ.get("EVAL_JAVA_BASE", "http://127.0.0.1:8080")
 #: The agent's own role cannot read the business schema (by design), so the facts are read with the
 #: business role. That separation is exactly what stops the agent from grading itself.

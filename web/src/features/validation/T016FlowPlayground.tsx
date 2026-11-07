@@ -782,7 +782,7 @@ export function T016FlowPlayground() {
         kind: 'error',
         step,
         status: null,
-        detail: `${String(error)} - 对应服务（Agent :8000 / Java :8080）是否已启动？`,
+        detail: `${String(error)} - 对应服务（Agent :8700 / Java :8080）是否已启动？`,
       })
     }
   }
@@ -904,7 +904,7 @@ export function T016FlowPlayground() {
         kind: 'error',
         step,
         status: null,
-        detail: `${String(error)} - 对应服务（Agent :8000 / Java :8080）与 Vite proxy 是否都正常？`,
+        detail: `${String(error)} - 对应服务（Agent :8700 / Java :8080）与 Vite proxy 是否都正常？`,
         trail,
       })
     }
