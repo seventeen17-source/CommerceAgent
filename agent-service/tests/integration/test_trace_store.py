@@ -41,6 +41,7 @@ from app.agent.state import (
     WriteOutcome,
     WriteStatus,
 )
+from app.llm.usage import LlmUsage, LlmUsageSource
 from app.security.secrets import SensitiveStateError
 from app.trace.checkpoint import (
     ResumeRequest,
@@ -965,3 +966,94 @@ def _backdate_run(connection_factory: ConnectionFactory, run_id: UUID, *, hours:
                 " WHERE run_id = %s",
                 (hours, run_id),
             )
+
+
+# --------------------------------------------------------------------------------------------
+# Model-call cost
+# --------------------------------------------------------------------------------------------
+
+
+def test_llm_calls_keep_unknown_usage_visible(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """A provider that stops reporting usage must not look like a free provider.
+
+    The two rows here differ only in ``usage_source``: one real measurement and one call whose cost
+    is unknown. If the unknown one were stored as ``0`` the report would show a cheaper month for a
+    provider that had simply gone quiet, and no reader could tell.
+    """
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    try:
+        create_run(store, state)
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=LlmUsage(
+                model_name="test-model",
+                latency_ms=42,
+                source=LlmUsageSource.PROVIDER,
+                prompt_tokens=10,
+                completion_tokens=3,
+            ),
+        )
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="EVIDENCE_ROUTING",
+            usage=LlmUsage(
+                model_name="test-model",
+                latency_ms=7,
+                source=LlmUsageSource.UNAVAILABLE,
+            ),
+        )
+
+        with connection_factory() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT purpose, prompt_tokens, completion_tokens, usage_source"
+                    " FROM agent.llm_calls WHERE run_id = %s ORDER BY llm_call_id",
+                    (state.run_id,),
+                )
+                rows = cursor.fetchall()
+
+        assert rows == [
+            {
+                "purpose": "REQUEST_UNDERSTANDING",
+                "prompt_tokens": 10,
+                "completion_tokens": 3,
+                "usage_source": "PROVIDER",
+            },
+            {
+                "purpose": "EVIDENCE_ROUTING",
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "usage_source": "UNAVAILABLE",
+            },
+        ]
+    finally:
+        store.delete_run(state.run_id)
+
+
+def test_an_llm_call_row_cannot_claim_a_cost_it_does_not_have(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """The pairing is a database invariant, not a convention in one writer.
+
+    ``PROVIDER`` with no token counts is the exact shape a second writer (a backfill script, a
+    future async meter) would produce by accident, and it would silently poison every aggregate.
+    """
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    try:
+        create_run(store, state)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with connection_factory() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "INSERT INTO agent.llm_calls"
+                        " (run_id, purpose, model_name, latency_ms, usage_source)"
+                        " VALUES (%s, 'REQUEST_UNDERSTANDING', 'test-model', 5, 'PROVIDER')",
+                        (state.run_id,),
+                    )
+    finally:
+        store.delete_run(state.run_id)

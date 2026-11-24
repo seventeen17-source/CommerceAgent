@@ -878,6 +878,7 @@ class GraphRunDriver:
                     model_client=model_client,
                     persist_intent=session.persist_intent,
                     record_trace=session.record_trace,
+                    record_llm_call=session.record_llm_call,
                 )
                 return await drive_graph(graph, session)
         except RunStoreError as exc:

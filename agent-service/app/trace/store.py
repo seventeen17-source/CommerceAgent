@@ -42,6 +42,7 @@ from uuid import UUID, uuid4
 from psycopg.types.json import Jsonb
 
 from app.agent.state import AgentState, RunStatus, advance
+from app.llm.usage import LlmUsage
 from app.security.secrets import SensitiveStateError
 from app.trace.checkpoint import (
     INTERRUPTED_STATUSES,
@@ -305,6 +306,9 @@ class RunStore:
         raise NotImplementedError
 
     def record_tool_trace(self, trace: ToolTraceRecord) -> None:
+        raise NotImplementedError
+
+    def record_llm_call(self, *, run_id: UUID, purpose: str, usage: LlmUsage) -> None:
         raise NotImplementedError
 
     def list_tool_traces(self, run_id: UUID) -> list[ToolTraceRecord]:
@@ -787,6 +791,32 @@ class PostgresRunStore(RunStore):
                     trace.retryable,
                     trace.latency_ms,
                     trace.trace_id,
+                ),
+            )
+
+    def record_llm_call(self, *, run_id: UUID, purpose: str, usage: LlmUsage) -> None:
+        """Persist one model call: what it cost, where the number came from, how long it took.
+
+        ``usage_source`` is written exactly as measured. An absent provider ``usage`` has to stay
+        visibly absent -- turning it into ``0`` here would make the cost report cheapest precisely
+        for the provider that stopped reporting, and no reader could tell the two apart.
+        """
+        with self._connect() as connection, transaction(connection) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO agent.llm_calls (
+                    run_id, purpose, model_name, prompt_tokens, completion_tokens,
+                    latency_ms, usage_source
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    run_id,
+                    purpose,
+                    usage.model_name,
+                    usage.prompt_tokens,
+                    usage.completion_tokens,
+                    usage.latency_ms,
+                    usage.source.value,
                 ),
             )
 

@@ -1,0 +1,101 @@
+"""What one model call cost, measured where the answer actually exists.
+
+Token counts are the provider's numbers, not ours: only its tokenizer knows how a Chinese prompt or
+a tool-shaped JSON body splits. A count derived from ``len(prompt)`` would be plausible and wrong,
+and a plausible wrong cost is worse than a missing one - it gets quoted in a report and nobody
+re-checks it.
+
+This module is deliberately pure: it reads a payload and returns a frozen fact. Writing that fact
+somewhere belongs to the caller that knows which run paid for it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+__all__ = [
+    "LlmCallRecorder",
+    "LlmUsage",
+    "LlmUsageSink",
+    "LlmUsageSource",
+    "parse_llm_usage",
+]
+
+#: How one already-measured call reaches a sink that does not need to know its purpose.
+type LlmUsageSink = Callable[[LlmUsage], None]
+
+#: How a run-scoped recorder accepts a call: the measurement plus what the call was for.
+#:
+#: ``purpose`` is a positional string rather than an enum so the adapter layer stays unaware of the
+#: run model; the database constraint is what pins the allowed values.
+type LlmCallRecorder = Callable[[LlmUsage, str], None]
+
+
+class LlmUsageSource(StrEnum):
+    """Where the numbers came from.
+
+    ``UNAVAILABLE`` is a recorded fact, not a placeholder: the call happened and cost something, we
+    simply were not told what. A reader can act on that (enable a provider flag, change providers);
+    a zero cannot be acted on, because it is indistinguishable from a free call.
+    """
+
+    PROVIDER = "PROVIDER"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+@dataclass(frozen=True)
+class LlmUsage:
+    """One model call's cost and latency, as reported at the moment it returned."""
+
+    model_name: str
+    latency_ms: int
+    source: LlmUsageSource
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+def parse_llm_usage(
+    payload: Mapping[str, Any],
+    *,
+    model_name: str,
+    latency_ms: int,
+) -> LlmUsage:
+    """Read ``usage`` out of a provider payload, or report that it was not usable.
+
+    Absent and malformed are deliberately the same answer. A provider that returns
+    ``{"usage": {"prompt_tokens": "79"}}`` has told us nothing aggregatable, and coercing the string
+    here would produce an aggregate that no reader could tell apart from a real one.
+    """
+    usage = payload.get("usage")
+    prompt_tokens = _token_count(usage, "prompt_tokens")
+    completion_tokens = _token_count(usage, "completion_tokens")
+    if prompt_tokens is None or completion_tokens is None:
+        return LlmUsage(
+            model_name=model_name,
+            latency_ms=latency_ms,
+            source=LlmUsageSource.UNAVAILABLE,
+        )
+    return LlmUsage(
+        model_name=model_name,
+        latency_ms=latency_ms,
+        source=LlmUsageSource.PROVIDER,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+    )
+
+
+def _token_count(usage: Any, key: str) -> int | None:
+    """One non-negative integer, or ``None`` when the provider did not give one.
+
+    ``bool`` is excluded on purpose: ``True`` is an ``int`` in Python, and a provider that answered
+    ``"prompt_tokens": true`` should be recorded as "no number", not as one token.
+    """
+    if not isinstance(usage, Mapping):
+        return None
+    value = usage.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value >= 0 else None

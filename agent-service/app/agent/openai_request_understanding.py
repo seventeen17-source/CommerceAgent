@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.agent.request_understanding import RequestUnderstandingModel
-from app.llm.openai_compatible import JsonObjectModel
+from app.llm.openai_compatible import JsonObjectModel, LlmUsageSink
 
 __all__ = ["OpenAICompatibleRequestUnderstandingModel"]
 
@@ -30,11 +30,13 @@ Rules:
 class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
     """Adapt a generic JSON model client to the narrow T030 understanding interface."""
 
-    def __init__(self, client: JsonObjectModel) -> None:
+    def __init__(self, client: JsonObjectModel, *, on_usage: LlmUsageSink | None = None) -> None:
         self._client = client
+        self._on_usage = on_usage
 
     async def understand_request(self, user_request: str) -> object:
         return await self._client.complete_json(
             system_prompt=_SYSTEM_PROMPT,
             user_prompt=user_request,
+            on_usage=self._on_usage,
         )

@@ -11,6 +11,7 @@ from pydantic import SecretStr, ValidationError
 from app.agent.openai_request_understanding import OpenAICompatibleRequestUnderstandingModel
 from app.agent.request_understanding import RequestIntent, understand_request
 from app.llm.openai_compatible import ModelResponseError, OpenAICompatibleJsonClient
+from app.llm.usage import LlmUsage, LlmUsageSource
 
 
 @pytest.mark.asyncio
@@ -123,3 +124,88 @@ async def test_invalid_provider_message_is_rejected_before_agent_state() -> None
                 "给我退款",
                 model=OpenAICompatibleRequestUnderstandingModel(client),
             )
+
+
+@pytest.mark.asyncio
+async def test_provider_usage_reaches_the_sink_with_a_measured_latency() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}],
+                "usage": {"prompt_tokens": 41, "completion_tokens": 7},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await client.complete_json(
+            system_prompt="s",
+            user_prompt="u",
+            on_usage=reported.append,
+        )
+
+    assert len(reported) == 1
+    usage = reported[0]
+    assert usage.source is LlmUsageSource.PROVIDER
+    assert (usage.prompt_tokens, usage.completion_tokens) == (41, 7)
+    assert usage.model_name == "test-model"
+    assert usage.latency_ms >= 0
+
+
+@pytest.mark.asyncio
+async def test_a_response_without_usage_is_metered_as_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}]},
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await client.complete_json(system_prompt="s", user_prompt="u", on_usage=reported.append)
+
+    assert reported[0].source is LlmUsageSource.UNAVAILABLE
+    assert reported[0].prompt_tokens is None
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_answer_is_still_metered() -> None:
+    """Money is spent by the request, so an unparseable reply cannot be the free case."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "not-json"}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelResponseError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert len(reported) == 1
+    assert reported[0].source is LlmUsageSource.PROVIDER
+    assert reported[0].completion_tokens == 3

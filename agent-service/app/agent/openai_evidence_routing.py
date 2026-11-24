@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from app.agent.evidence_routing import EvidenceDecisionModel, EvidenceRoutingContext
-from app.llm.openai_compatible import JsonObjectModel
+from app.llm.openai_compatible import JsonObjectModel, LlmUsageSink
 
 __all__ = ["OpenAICompatibleEvidenceDecisionModel"]
 
@@ -29,8 +29,9 @@ Rules:
 class OpenAICompatibleEvidenceDecisionModel(EvidenceDecisionModel):
     """Adapt the generic JSON model client to the narrow evidence-routing interface."""
 
-    def __init__(self, client: JsonObjectModel) -> None:
+    def __init__(self, client: JsonObjectModel, *, on_usage: LlmUsageSink | None = None) -> None:
         self._client = client
+        self._on_usage = on_usage
 
     async def decide_next_evidence(self, context: EvidenceRoutingContext) -> object:
         return await self._client.complete_json(
@@ -40,4 +41,5 @@ class OpenAICompatibleEvidenceDecisionModel(EvidenceDecisionModel):
                 ensure_ascii=False,
                 separators=(",", ":"),
             ),
+            on_usage=self._on_usage,
         )

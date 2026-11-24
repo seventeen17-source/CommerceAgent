@@ -23,6 +23,7 @@ from app.agent.graph import CompiledGraph, GraphState
 from app.agent.routing import Decision, Node, TerminalDecision
 from app.agent.state import AgentState, RunStatus, WriteIntent, WriteOutcome, advance
 from app.agent.tool_tracing import ToolCallFacts, build_trace_record
+from app.llm.usage import LlmUsage
 from app.tools.models import ToolRisk
 from app.trace.checkpoint import RunRecord, Transition
 from app.trace.errors import RunStoreError, RunVersionConflictError, TerminalRunError
@@ -135,6 +136,20 @@ class RunSession:
         """
         self._store.record_tool_trace(
             build_trace_record(run_id=self._record.run_id, facts=facts, risk=risk)
+        )
+
+    def record_llm_call(self, usage: LlmUsage, purpose: str) -> None:
+        """Write one model call's cost and latency against this run.
+
+        Here rather than inside the adapter for the same reason ``record_trace`` lives here: the run
+        id and the store are this session's. The adapter measures and nothing else, so a model
+        client that only speaks HTTP never learns which run it is spending on - and a shared client
+        cannot mis-attribute one run's tokens to another.
+        """
+        self._store.record_llm_call(
+            run_id=self._record.run_id,
+            purpose=purpose,
+            usage=usage,
         )
 
     def finish(
