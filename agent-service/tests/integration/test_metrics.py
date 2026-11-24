@@ -14,6 +14,7 @@ import pytest
 
 from app.agent.state import AgentState, EligibilitySnapshot, PrincipalContext, PrincipalRole
 from app.llm.usage import LlmUsage, LlmUsageSource
+from app.trace.checkpoint import RunStatus, Transition
 from app.trace.db import ConnectionFactory
 from app.trace.metrics import llm_purpose_health, run_cost, tool_health
 from app.trace.store import PostgresRunStore
@@ -207,5 +208,88 @@ def test_purpose_health_reports_unknown_usage_as_a_count_not_a_zero(
         routing = rows["EVIDENCE_ROUTING"]
         assert routing.unknown_usage_calls >= 1
         assert routing.calls >= routing.unknown_usage_calls
+    finally:
+        store.delete_run(state.run_id)
+
+
+def _answer() -> LlmUsage:
+    text = '{"intent": "UNKNOWN"}'
+    return LlmUsage(
+        model_name="deepseek-flash",
+        latency_ms=900,
+        source=LlmUsageSource.PROVIDER,
+        prompt_tokens=259,
+        completion_tokens=125,
+        raw_content=text,
+        content_chars=len(text),
+    )
+
+
+def test_the_model_answer_is_stored_next_to_its_cost(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """Without the text, "the model said UNKNOWN" is unrepeatable and therefore unattributable."""
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    try:
+        create_run(store, state)
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=_answer(),
+        )
+
+        with connection_factory() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT raw_content, content_chars, parse_error FROM agent.llm_calls"
+                    " WHERE run_id = %s",
+                    (state.run_id,),
+                )
+                row = cursor.fetchone()
+
+        assert row["raw_content"] == '{"intent": "UNKNOWN"}'
+        assert row["content_chars"] == len('{"intent": "UNKNOWN"}')
+        assert row["parse_error"] is None
+    finally:
+        store.delete_run(state.run_id)
+
+
+def test_compacting_a_terminal_run_retires_the_answer_but_keeps_the_numbers(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """Retention must not take the cost with it: the row is what says the call happened."""
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    try:
+        created = create_run(store, state)
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=_answer(),
+        )
+        store.transition(
+            state.run_id,
+            Transition(
+                expected_version=created.version,
+                status=RunStatus.COMPLETED,
+                trigger="TERMINAL",
+                final_action="CREATE_REFUND_REQUEST",
+            ),
+        )
+
+        assert store.compact_terminal_run(state.run_id, retain_state=False, retain_tool_trace=False)
+
+        cost = run_cost(connection_factory, state.run_id)
+        assert cost is not None
+        assert cost.prompt_tokens == 259
+        with connection_factory() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT raw_content FROM agent.llm_calls WHERE run_id = %s",
+                    (state.run_id,),
+                )
+                row = cursor.fetchone()
+        assert row["raw_content"] is None
     finally:
         store.delete_run(state.run_id)

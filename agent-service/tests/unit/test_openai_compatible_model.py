@@ -10,7 +10,12 @@ from pydantic import SecretStr, ValidationError
 
 from app.agent.openai_request_understanding import OpenAICompatibleRequestUnderstandingModel
 from app.agent.request_understanding import RequestIntent, understand_request
-from app.llm.openai_compatible import ModelResponseError, OpenAICompatibleJsonClient
+from app.llm.openai_compatible import (
+    MAX_RAW_CONTENT_CHARS,
+    ModelClientError,
+    ModelResponseError,
+    OpenAICompatibleJsonClient,
+)
 from app.llm.usage import LlmUsage, LlmUsageSource
 
 
@@ -209,3 +214,67 @@ async def test_a_malformed_answer_is_still_metered() -> None:
     assert len(reported) == 1
     assert reported[0].source is LlmUsageSource.PROVIDER
     assert reported[0].completion_tokens == 3
+    assert reported[0].raw_content == "not-json"
+    assert reported[0].parse_error == "NOT_JSON"
+
+
+@pytest.mark.asyncio
+async def test_a_long_answer_is_kept_as_a_marked_prefix() -> None:
+    """Truncation has to announce itself, or a prefix gets quoted as the whole answer later."""
+    long_text = "x" * (MAX_RAW_CONTENT_CHARS + 50)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": long_text}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelResponseError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    usage = reported[0]
+    assert usage.content_truncated is True
+    assert usage.content_chars == MAX_RAW_CONTENT_CHARS + 50
+    assert usage.raw_content is not None
+    assert len(usage.raw_content) == MAX_RAW_CONTENT_CHARS
+
+
+@pytest.mark.asyncio
+async def test_a_transport_failure_is_reported_without_content() -> None:
+    """A timeout may have been billed; the row must exist and must not invent an answer."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timed out")
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert len(reported) == 1
+    assert reported[0].source is LlmUsageSource.UNAVAILABLE
+    assert reported[0].raw_content is None
+    assert reported[0].parse_error == "MODEL_REQUEST_FAILED"

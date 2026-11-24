@@ -5,6 +5,10 @@ business authorization, or Tool implementations. The API key is kept in an HTTP 
 header and is never returned from this module. It also does not know *which run* a call belongs to:
 that attribution is the session's, which is why this module reports cost through a sink instead of
 writing it anywhere itself.
+
+It reports **one** measurement per attempt, on every path - success, unreadable answer, and
+transport failure. A call that raised is still a call that may have been billed, and an answer we
+could not parse is exactly the case someone will need to explain later.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, Protocol
 
 import httpx
@@ -27,6 +32,13 @@ __all__ = [
     "ModelResponseError",
     "OpenAICompatibleJsonClient",
 ]
+
+#: How much of the model's answer is kept as evidence.
+#:
+#: Truncation rather than rejection: what a reader needs is usually one field ("it said UNKNOWN"),
+#: which lives in the prefix. ``content_truncated`` marks the row so nobody later quotes a prefix as
+#: if it were the whole answer, and ``content_chars`` preserves the original size.
+MAX_RAW_CONTENT_CHARS = 2000
 
 
 class ModelClientError(RuntimeError):
@@ -130,7 +142,12 @@ class OpenAICompatibleJsonClient:
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            self._report_usage(on_usage, payload={}, latency_ms=_elapsed_ms(started))
+            self._report(
+                on_usage,
+                payload={},
+                latency_ms=_elapsed_ms(started),
+                parse_error="MODEL_REQUEST_FAILED",
+            )
             raise ModelClientError("model request failed") from exc
 
         latency_ms = _elapsed_ms(started)
@@ -141,29 +158,65 @@ class OpenAICompatibleJsonClient:
             payload = response.json()
             content = payload["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
-            self._report_usage(on_usage, payload=payload, latency_ms=latency_ms)
+            self._report(
+                on_usage,
+                payload=payload,
+                latency_ms=latency_ms,
+                parse_error="MISSING_CONTENT",
+            )
             raise ModelResponseError("model response is missing message content") from exc
 
-        self._report_usage(on_usage, payload=payload, latency_ms=latency_ms)
-
         if not isinstance(content, str):
+            self._report(
+                on_usage,
+                payload=payload,
+                latency_ms=latency_ms,
+                parse_error="MISSING_CONTENT",
+            )
             raise ModelResponseError("model message content must be a JSON string")
 
+        # Reported after the parse attempt but before any schema validation: the row has to say
+        # whether *we* could read the answer, and a schema rejection happens one layer up, where the
+        # text in ``raw_content`` is the explanation.
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError as exc:
+            self._report(
+                on_usage,
+                payload=payload,
+                latency_ms=latency_ms,
+                content=content,
+                parse_error="NOT_JSON",
+            )
             raise ModelResponseError("model message content is not valid JSON") from exc
 
         if not isinstance(parsed, dict):
+            self._report(
+                on_usage,
+                payload=payload,
+                latency_ms=latency_ms,
+                content=content,
+                parse_error="NOT_OBJECT",
+            )
             raise ModelResponseError("model JSON output must be an object")
+
+        self._report(
+            on_usage,
+            payload=payload,
+            latency_ms=latency_ms,
+            content=content,
+            parse_error=None,
+        )
         return parsed
 
-    def _report_usage(
+    def _report(
         self,
         sink: LlmUsageSink | None,
         *,
         payload: object,
         latency_ms: int,
+        content: str | None = None,
+        parse_error: str | None = None,
     ) -> None:
         """Hand one measured call to the sink, or do nothing when metering is not configured.
 
@@ -173,13 +226,19 @@ class OpenAICompatibleJsonClient:
         """
         if sink is None:
             return
-        sink(
-            parse_llm_usage(
-                payload if isinstance(payload, Mapping) else {},
-                model_name=self._model_name,
-                latency_ms=latency_ms,
-            )
+        usage = parse_llm_usage(
+            payload if isinstance(payload, Mapping) else {},
+            model_name=self._model_name,
+            latency_ms=latency_ms,
         )
+        if content is not None:
+            usage = replace(
+                usage,
+                raw_content=content[:MAX_RAW_CONTENT_CHARS],
+                content_chars=len(content),
+                content_truncated=len(content) > MAX_RAW_CONTENT_CHARS,
+            )
+        sink(replace(usage, parse_error=parse_error))
 
 
 def _elapsed_ms(started: float) -> int:

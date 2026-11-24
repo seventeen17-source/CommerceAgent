@@ -48,13 +48,26 @@ class LlmUsageSource(StrEnum):
 
 @dataclass(frozen=True)
 class LlmUsage:
-    """One model call's cost and latency, as reported at the moment it returned."""
+    """What one model call cost, and what it answered.
+
+    Cost and evidence travel together because they are two facts about the *same* event: a failed
+    call and an expensive call are the same row, and splitting them means one of the two is always
+    missing when someone is trying to explain what happened.
+
+    ``raw_content`` is the model's message content, truncated. ``parse_error`` is our own failure to
+    read it (missing content, not JSON, not an object) - a schema-level rejection happens later, and
+    is explained by reading ``raw_content`` rather than by a rewritten error code.
+    """
 
     model_name: str
     latency_ms: int
     source: LlmUsageSource
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    raw_content: str | None = None
+    content_chars: int | None = None
+    content_truncated: bool = False
+    parse_error: str | None = None
 
 
 def parse_llm_usage(

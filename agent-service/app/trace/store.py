@@ -795,19 +795,24 @@ class PostgresRunStore(RunStore):
             )
 
     def record_llm_call(self, *, run_id: UUID, purpose: str, usage: LlmUsage) -> None:
-        """Persist one model call: what it cost, where the number came from, how long it took.
+        """Persist one model call: what it cost, where the number came from, and what it answered.
 
         ``usage_source`` is written exactly as measured. An absent provider ``usage`` has to stay
         visibly absent -- turning it into ``0`` here would make the cost report cheapest precisely
         for the provider that stopped reporting, and no reader could tell the two apart.
+
+        ``raw_content`` is the answer, truncated by the client. It is stored here rather than in a
+        log because it is the only artifact that can explain a call whose cost was paid and whose
+        answer was wrong.
         """
         with self._connect() as connection, transaction(connection) as cursor:
             cursor.execute(
                 """
                 INSERT INTO agent.llm_calls (
                     run_id, purpose, model_name, prompt_tokens, completion_tokens,
-                    latency_ms, usage_source
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    latency_ms, usage_source, raw_content, content_chars, content_truncated,
+                    parse_error
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     run_id,
@@ -817,6 +822,10 @@ class PostgresRunStore(RunStore):
                     usage.completion_tokens,
                     usage.latency_ms,
                     usage.source.value,
+                    usage.raw_content,
+                    usage.content_chars,
+                    usage.content_truncated,
+                    usage.parse_error,
                 ),
             )
 
@@ -856,6 +865,17 @@ class PostgresRunStore(RunStore):
                     UPDATE agent.agent_checkpoints
                     SET state_json = '{}'::jsonb
                     WHERE run_id = %s AND state_json <> '{}'::jsonb
+                    """,
+                    (run_id,),
+                )
+                # The model's answers are the largest free text this service keeps. They follow the
+                # same rule as the checkpoint payloads: once a terminal run is compacted, the words
+                # go and only the numbers (tokens, latency, usage_source) stay.
+                cursor.execute(
+                    """
+                    UPDATE agent.llm_calls
+                    SET raw_content = NULL
+                    WHERE run_id = %s AND raw_content IS NOT NULL
                     """,
                     (run_id,),
                 )
