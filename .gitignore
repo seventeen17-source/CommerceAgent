@@ -63,3 +63,6 @@ tmp/
 # 静态检查工具缓存（此前靠工具默认行为兜底，见 PROJECT_PROGRESS 未决项）
 .mypy_cache/
 .ruff_cache/
+
+# 评测跑批产物：报告是每次跑出来的证据，不入库（数据集与跑批脚本才入库）
+eval/reports/

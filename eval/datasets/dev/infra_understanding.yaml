@@ -1,0 +1,31 @@
+datasetVersion: v1
+dataset: infra_understanding
+
+description: >-
+  意图识别的稳定性用例。与其它数据集不同，这里的断言**不是业务状态**，而是模型结构化输出本身。
+
+  起因：一条明确的退款请求被 deepseek-flash 判成 UNKNOWN，run 停在 WAITING_USER；而同一 prompt
+  直调 5 次全部正确。也就是说失败形态是"返回合法 JSON，但字段判错"——业务状态断言永远走不到那一步，
+  必须直接断言 intent。
+
+  这类用例的价值不在于"过不过"，而在于**重复跑出来的失败率**：单次通过率 100% 和 0% 都没有信息量，
+  只有 N 次里的失败次数才能支撑"改 prompt 之后有没有变好"这种结论。
+
+cases:
+  - scenarioId: infra-refund-logistics-explicit
+    request: 我的包裹物流三天没动了，我要退款 order-001
+    expect:
+      intent: REFUND_REQUEST
+      mentionsLogisticsProblem: true
+      mentionedOrderId: order-001
+
+  - scenarioId: infra-refund-no-order-id
+    request: 我要退款，东西一直没送到
+    expect:
+      intent: REFUND_REQUEST
+      mentionsLogisticsProblem: true
+
+  - scenarioId: infra-not-a-refund
+    request: 帮我查一下我的订单到哪了
+    expect:
+      intent: UNKNOWN
