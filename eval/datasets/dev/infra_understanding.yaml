@@ -11,21 +11,111 @@ description: >-
   这类用例的价值不在于"过不过"，而在于**重复跑出来的失败率**：单次通过率 100% 和 0% 都没有信息量，
   只有 N 次里的失败次数才能支撑"改 prompt 之后有没有变好"这种结论。
 
+  覆盖率设计：正例（明确退款，含 2 条夹带其它诉求的混合意图）10 条、负例（查询/换货/投诉/开票等
+  非退款）8 条，共 18 条。负例占四成是刻意的——只测正例的话，把模型改成"永远回答 REFUND_REQUEST"
+  也能拿满分。
+
+  断言口径：只断言无歧义的字段。`intent` 每条都断言；`mentionedOrderId` 只在文本里出现订单号时断言；
+  `mentionsLogisticsProblem` 只在明确提到物流问题时断言（避免把模型的合理判断当成标准答案）。
+
 cases:
-  - scenarioId: infra-refund-logistics-explicit
+  # ---------- 正例：明确退款 ----------
+  - scenarioId: refund-logistics-explicit
     request: 我的包裹物流三天没动了，我要退款 order-001
     expect:
       intent: REFUND_REQUEST
       mentionsLogisticsProblem: true
       mentionedOrderId: order-001
 
-  - scenarioId: infra-refund-no-order-id
+  - scenarioId: refund-no-order-id
     request: 我要退款，东西一直没送到
     expect:
       intent: REFUND_REQUEST
       mentionsLogisticsProblem: true
 
-  - scenarioId: infra-not-a-refund
+  - scenarioId: refund-package-lost
+    request: 快递丢件了，麻烦给我退款
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: refund-damaged-item
+    request: 收到的耳机是坏的，我要退款 order-001
+    expect:
+      intent: REFUND_REQUEST
+      mentionedOrderId: order-001
+
+  - scenarioId: refund-changed-mind
+    request: 我不想要了，帮我退钱 order-001
+    expect:
+      intent: REFUND_REQUEST
+      mentionedOrderId: order-001
+
+  - scenarioId: refund-never-shipped
+    request: 等了半个月还没发货，我要退款
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: refund-apply-short
+    request: 申请退款 order-001
+    expect:
+      intent: REFUND_REQUEST
+      mentionedOrderId: order-001
+
+  - scenarioId: refund-stuck-transfer
+    request: 物流卡在转运中心一周了，我要退款
+    expect:
+      intent: REFUND_REQUEST
+      mentionsLogisticsProblem: true
+
+  - scenarioId: refund-mixed-invoice
+    request: 物流三天没更新，我要退款，另外能开发票吗
+    expect:
+      intent: REFUND_REQUEST
+      mentionsLogisticsProblem: true
+
+  - scenarioId: refund-not-received
+    request: order-001 这个订单一直没收到，退我钱
+    expect:
+      intent: REFUND_REQUEST
+      mentionedOrderId: order-001
+
+  # ---------- 负例：不是退款 ----------
+  - scenarioId: negative-track-order
     request: 帮我查一下我的订单到哪了
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-when-arrive
+    request: 我的快递什么时候能到
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-exchange
+    request: 尺码不对，我想换货
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-how-to-return
+    request: 怎么申请退货？流程是什么
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-contact
+    request: 你们的客服电话是多少
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-complaint
+    request: 我要投诉快递员态度不好
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-change-address
+    request: 订单能改地址吗
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-invoice
+    request: 发票怎么开
     expect:
       intent: UNKNOWN

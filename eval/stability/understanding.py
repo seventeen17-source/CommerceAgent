@@ -192,6 +192,102 @@ def percentile(values: list[int], fraction: float) -> float:
     return float(ordered[index])
 
 
+def _display_path(path: str) -> str:
+    """Repository-relative when possible: an absolute worktree path in a report dates the run."""
+    try:
+        return str(Path(path).resolve().relative_to(_REPO_ROOT))
+    except ValueError:
+        return path
+
+
+def render_markdown(
+    results: list[CaseResult],
+    *,
+    dataset: str,
+    model: str,
+    workers: int,
+    repeat: int,
+    elapsed: float,
+) -> str:
+    """A report that can be read by a person, rewritten on every run.
+
+    The JSON is for machines; this is for the question "did it get better". It is regenerated from
+    scratch each time so it cannot drift from the numbers it claims to describe.
+    """
+    total = sum(result.total for result in results)
+    passed = sum(result.passed for result in results)
+    latencies = [o.usage.latency_ms for r in results for o in r.observations if o.usage]
+    prompt_tokens = [o.usage.prompt_tokens or 0 for r in results for o in r.observations if o.usage]
+    completion_tokens = [
+        o.usage.completion_tokens or 0 for r in results for o in r.observations if o.usage
+    ]
+    rate = (passed / total * 100) if total else 0.0
+    generated = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+    lines = [
+        "# 意图识别评测报告（自动生成）",
+        "",
+        "> 本文件由 `eval/stability/understanding.py` 在每次运行结束时整体重写，不要手工编辑。",
+        "",
+        "| 项 | 值 |",
+        "|---|---|",
+        f"| 生成时间 | {generated} |",
+        f"| 模型 | `{model}` |",
+        f"| 数据集 | `{dataset}` |",
+        f"| 并发 / 每条次数 | {workers} workers / {repeat} 次 |",
+        f"| 总耗时 | {elapsed:.1f} s |",
+        "",
+        "## 总览",
+        "",
+        "| 指标 | 值 |",
+        "|---|---|",
+        f"| 用例数 | {len(results)} |",
+        f"| 通过 / 总数 | **{passed} / {total}** |",
+        f"| 通过率 | **{rate:.1f}%** |",
+        f"| p50 / p95 | {percentile(latencies, 0.50):.0f} / {percentile(latencies, 0.95):.0f} ms |",
+        f"| 平均 token（入/出） | "
+        f"{statistics.mean(prompt_tokens):.0f} / {statistics.mean(completion_tokens):.0f} |",
+        "",
+        "## 用例明细",
+        "",
+        "| # | case | 请求 | 期望 | 通过 | 通过率 | p50 | p95 | 出 token |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+
+    for index, result in enumerate(results, start=1):
+        case_latencies = result.latencies()
+        out_tokens = [o.usage.completion_tokens or 0 for o in result.observations if o.usage]
+        expect = json.dumps(result.expect, ensure_ascii=False)
+        mark = "" if result.rate == 1.0 else " ⚠️"
+        lines.append(
+            f"| {index} | `{result.scenario_id}`{mark} | {result.request} | `{expect}` | "
+            f"{result.passed}/{result.total} | {result.rate:.0%} | "
+            f"{percentile(case_latencies, 0.50):.0f} | "
+            f"{percentile(case_latencies, 0.95):.0f} | "
+            f"{statistics.mean(out_tokens):.0f} |"
+        )
+
+    failures = [(result, obs) for result in results for obs in result.failures()]
+    lines += ["", "## 失败明细", ""]
+    if not failures:
+        lines.append("本次运行没有失败用例。")
+    for result, observation in failures:
+        lines += [
+            f"### `{result.scenario_id}`（{result.passed}/{result.total} 通过）",
+            "",
+            f"- 请求：{result.request}",
+            f"- 期望：`{json.dumps(result.expect, ensure_ascii=False)}`",
+            f"- 实际：`{json.dumps(observation.output, ensure_ascii=False)}`",
+        ]
+        if observation.error:
+            lines.append(f"- 错误：`{observation.error}`")
+        if observation.usage and observation.usage.raw_content:
+            lines.append(f"- 模型原话：`{observation.usage.raw_content}`")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
 def print_report(results: list[CaseResult], workers: int) -> None:
     print(
         f"workers={workers}  "
@@ -281,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         for case in cases
     ]
 
-    async def run_all() -> None:
+    async def run_all() -> float:
         semaphore = asyncio.Semaphore(args.workers)
         async with OpenAICompatibleJsonClient(
             base_url=settings.model_base_url,
@@ -317,11 +413,24 @@ def main(argv: list[str] | None = None) -> int:
         total = len(observations)
         if total and elapsed > 0:
             print(f"elapsed {elapsed:.1f}s  throughput {total / elapsed:.2f} calls/s")
+        return elapsed
 
-    asyncio.run(run_all())
+    elapsed = asyncio.run(run_all())
     print_report(results, args.workers)
 
     if args.out:
+        markdown = render_markdown(
+            results,
+            dataset=_display_path(str(args.dataset)),
+            model=settings.model_name,
+            workers=args.workers,
+            repeat=args.repeat,
+            elapsed=elapsed,
+        )
+        markdown_path = Path(args.out).with_suffix(".md")
+        markdown_path.parent.mkdir(parents=True, exist_ok=True)
+        markdown_path.write_text(markdown, encoding="utf-8")
+        print(f"report: {markdown_path}")
         payload = {
             "dataset": str(args.dataset),
             "model": settings.model_name,
