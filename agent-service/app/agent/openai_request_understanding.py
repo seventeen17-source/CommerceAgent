@@ -24,20 +24,12 @@ Rules:
 - A product hint is a clue too: it may only narrow which orders are *asked about*, never select one,
   and it must never be invented -- a request that names no product gets null.
 - If the request is not a refund request, use UNKNOWN.
-- Asking how a process works is not a request for the action. A question about procedure or policy
-  ("怎么申请退货？流程是什么") is UNKNOWN; an explicit request to act ("帮我退掉这个订单") is
-  REFUND_REQUEST.
-  - "怎么申请退货？流程是什么" -> intent UNKNOWN
-  - "我要退货，帮我退掉 order-001" -> intent REFUND_REQUEST
-- A request phrased as a permission question is still a request when the user's intent is clear:
-  "退一个可以吗" means "I want to return one". Only questions about *how* the process works are
-  UNKNOWN.
-  - "收到两个一模一样的，退一个可以吗" -> intent REFUND_REQUEST
-- A complaint, a chase for an existing refund, a claim for compensation, or a question about how an
-  earlier request was handled is NOT a request: use UNKNOWN, even when 退款 / 退货 appears repeatedly.
-  - "退货退款不到账，联系客服一直未解决" -> intent UNKNOWN
-- A short exclamation asking for the action itself is a request, not a question.
-  - "我只退款不退货" -> intent REFUND_REQUEST
+- Classify by what the user wants to happen now, not by which words appear. Ask "is this user asking
+  us to act on their order?", not "is this user talking about refunds?".
+- Asking us to act is REFUND_REQUEST, whether it is phrased as a plain request, as a permission
+  question ("这个退了行吗"), or as a short exclamation.
+- Reporting a problem, complaining, chasing an earlier request, claiming compensation, or asking
+  about procedure and policy is UNKNOWN, however often the topic words appear.
 """
 
 
