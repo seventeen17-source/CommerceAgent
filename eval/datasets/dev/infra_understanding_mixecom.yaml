@@ -1,0 +1,25 @@
+datasetVersion: v1
+dataset: infra_understanding_mixecom
+
+description: >-
+  由 eval/tools/import_dialogs.py 从 d8c0e0816fa2-web_fetch.txt 导入。
+  标注来自语料自带的 label 字段；语料没有 label 时，用首句里的显式措辞推导（见 --refund-regex），
+  推导出来的 case 在注释里标 `derived`，不能与人工标注同等对待。
+
+cases:
+  - scenarioId: mixecom-0001
+    request: "我收到的柜子好像少了两个面板，这要怎么办？"
+    expect: {intent: UNKNOWN}
+    # corpus label: 补发货
+  - scenarioId: mixecom-0002
+    request: "你好，这件衣服少了个扣子，应该怎么办？"
+    expect: {intent: UNKNOWN}
+    # corpus label: 补发货
+  - scenarioId: mixecom-0003
+    request: "怎么少了一个扫把杆子啊？"
+    expect: {intent: UNKNOWN}
+    # corpus label: 补发货
+  - scenarioId: mixecom-0004
+    request: "我有一箱甜瓜到货时就坏掉了，能退货吗？"
+    expect: {intent: REFUND_REQUEST}
+    # corpus label: 退款退货
