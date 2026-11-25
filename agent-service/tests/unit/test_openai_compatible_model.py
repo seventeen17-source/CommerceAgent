@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import httpx
 import pytest
@@ -392,6 +393,40 @@ async def test_a_400_is_not_retried() -> None:
     assert calls == 1
     assert reported[0].attempts == 1
     assert reported[0].http_status == 400
+
+
+@pytest.mark.asyncio
+async def test_the_total_deadline_stops_the_retry_loop() -> None:
+    """Three attempts of a long timeout is a 90-second wait; the deadline is the ceiling."""
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        # Burn more wall clock than the whole budget: the next loop iteration must refuse to try.
+        time.sleep(0.02)
+        raise httpx.ReadTimeout("slow")
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        timeout_seconds=1.0,
+        max_attempts=5,
+        retry_base_seconds=0.0,
+        total_deadline_seconds=0.01,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert reported[0].transport_error == "DEADLINE_BUDGET_EXCEEDED"
+    assert calls == 1
 
 
 @pytest.mark.asyncio

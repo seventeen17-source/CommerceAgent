@@ -872,6 +872,8 @@ class GraphRunDriver:
                 model_name=settings.model_name,
                 temperature=settings.model_temperature,
                 timeout_seconds=settings.model_timeout_seconds,
+                max_attempts=settings.model_max_attempts,
+                total_deadline_seconds=settings.model_total_deadline_seconds,
             ) as model_client:
                 graph = build_agent_graph(
                     tools=tools,

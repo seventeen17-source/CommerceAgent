@@ -65,6 +65,7 @@ _RETRYABLE_TRANSPORT = frozenset(
         "TIMEOUT_READ",
         "TIMEOUT_WRITE",
         "TIMEOUT_POOL",
+        "TIMEOUT_ATTEMPT",
         "CONNECT_ERROR",
         "TRANSPORT_ERROR",
     }
@@ -118,9 +119,10 @@ class OpenAICompatibleJsonClient:
         api_key: SecretStr,
         model_name: str,
         temperature: float = 0.0,
-        timeout_seconds: float = 30.0,
-        max_attempts: int = 3,
+        timeout_seconds: float = 10.0,
+        max_attempts: int = 2,
         retry_base_seconds: float = 0.5,
+        total_deadline_seconds: float = 20.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         normalized_base_url = base_url.strip().rstrip("/")
@@ -134,11 +136,20 @@ class OpenAICompatibleJsonClient:
             raise ModelConfigurationError("max_attempts must be at least 1")
         if retry_base_seconds < 0:
             raise ModelConfigurationError("retry_base_seconds must not be negative")
+        if total_deadline_seconds <= 0:
+            raise ModelConfigurationError("total_deadline_seconds must be positive")
 
         self._model_name = model_name.strip()
         self._temperature = temperature
+        self._timeout_seconds = timeout_seconds
         self._max_attempts = max_attempts
         self._retry_base_seconds = retry_base_seconds
+        #: Wall-clock ceiling for the whole call, retries included.
+        #:
+        #: Without it, three attempts of a 30-second timeout is a 90-second user wait - worse than
+        #: failing fast. The deadline is what turns "retries" from an unbounded amplifier into a
+        #: bounded policy.
+        self._total_deadline_seconds = total_deadline_seconds
         self._client = httpx.AsyncClient(
             base_url=f"{normalized_base_url}/",
             timeout=timeout_seconds,
@@ -195,16 +206,53 @@ class OpenAICompatibleJsonClient:
         attempts = 0
         while True:
             attempts += 1
-            try:
-                response = await self._client.post(
-                    "chat/completions",
-                    content=request_body,
-                    headers={"Content-Type": "application/json"},
+            remaining = self._total_deadline_seconds - (time.perf_counter() - started)
+            if remaining <= 0:
+                self._report(
+                    on_usage,
+                    payload={},
+                    latency_ms=_elapsed_ms(started),
+                    request_body=request_body,
+                    transport_error="DEADLINE_BUDGET_EXCEEDED",
+                    attempts=attempts - 1,
                 )
+                raise ModelClientError("model request failed (DEADLINE_BUDGET_EXCEEDED)")
+            try:
+                # httpx's own timeout bounds the gap between reads, not the whole exchange: a
+                # server that dribbles bytes can stay under it for a minute. And asyncio.wait_for
+                # is not a hard bound either - if the inner coroutine swallows the cancellation,
+                # the call runs to completion anyway. Waiting on a task we can *abandon* is the only
+                # version that bounds wall time.
+                inner = asyncio.create_task(
+                    self._client.post(
+                        "chat/completions",
+                        content=request_body,
+                        headers={"Content-Type": "application/json"},
+                    )
+                )
+                done, _pending = await asyncio.wait(
+                    {inner}, timeout=min(self._timeout_seconds, remaining)
+                )
+                if not done:
+                    inner.cancel()
+                    # Swallow whatever the abandoned task eventually does; the caller has already
+                    # been told the attempt timed out.
+                    inner.add_done_callback(lambda task: task.cancelled() or task.exception())
+                    raise TimeoutError("attempt exceeded the budget")
+                response = inner.result()
                 response.raise_for_status()
                 break
-            except httpx.HTTPError as exc:
-                transport_error, http_status = classify_transport_error(exc)
+            except (httpx.HTTPError, TimeoutError) as exc:
+                if isinstance(exc, TimeoutError):
+                    # The wait bounded min(per-attempt, remaining). Which one it was decides whether
+                    # another attempt is allowed at all: a per-attempt timeout inside the budget is
+                    # retryable, an exhausted budget is not.
+                    if remaining <= self._timeout_seconds:
+                        transport_error, http_status = "DEADLINE_BUDGET_EXCEEDED", None
+                    else:
+                        transport_error, http_status = "TIMEOUT_ATTEMPT", None
+                else:
+                    transport_error, http_status = classify_transport_error(exc)
                 retryable = _is_retryable(transport_error, http_status)
                 if not retryable or attempts >= self._max_attempts:
                     self._report(
@@ -222,11 +270,12 @@ class OpenAICompatibleJsonClient:
                 # Exponential backoff with jitter: a fixed delay makes several workers that failed
                 # together retry together. S311 is about crypto randomness; this is load spreading.
                 delay = (
-                    self._retry_base_seconds
-                    * (2 ** (attempts - 1))
-                    * random.uniform(0.5, 1.5)  # noqa: S311
+                    self._retry_base_seconds * (2 ** (attempts - 1)) * random.uniform(0.5, 1.5)  # noqa: S311
                 )
-                await asyncio.sleep(delay)
+                # Sleeping past the deadline would spend the budget without another attempt, so the
+                # wait is clamped to what is left.
+                left = self._total_deadline_seconds - (time.perf_counter() - started)
+                await asyncio.sleep(max(0.0, min(delay, left)))
 
         latency_ms = _elapsed_ms(started)
         # Bound before the try: a response whose body is not JSON still has to be reported, and an

@@ -11,9 +11,9 @@ description: >-
   这类用例的价值不在于"过不过"，而在于**重复跑出来的失败率**：单次通过率 100% 和 0% 都没有信息量，
   只有 N 次里的失败次数才能支撑"改 prompt 之后有没有变好"这种结论。
 
-  覆盖率设计：正例（明确退款，含 2 条夹带其它诉求的混合意图）10 条、负例（查询/换货/投诉/开票等
-  非退款）8 条，共 18 条。负例占四成是刻意的——只测正例的话，把模型改成"永远回答 REFUND_REQUEST"
-  也能拿满分。
+  覆盖率设计：正例（明确退款，含 2 条夹带其它诉求的混合意图）14 条、负例（查询/换货/投诉/开票/
+  取消订单/政策咨询等非退款）14 条，共 28 条。负例占一半是刻意的——只测正例的话，把模型改成
+  "永远回答 REFUND_REQUEST" 也能拿满分。
 
   断言口径：只断言无歧义的字段。`intent` 每条都断言；`mentionedOrderId` 只在文本里出现订单号时断言；
   `mentionsLogisticsProblem` 只在明确提到物流问题时断言（避免把模型的合理判断当成标准答案）。
@@ -117,5 +117,57 @@ cases:
 
   - scenarioId: negative-invoice
     request: 发票怎么开
+    expect:
+      intent: UNKNOWN
+
+  # ---------- 第二批：更接近真实工单的措辞 ----------
+  - scenarioId: refund-description-mismatch
+    request: 东西和图片完全不一样，我要退款 order-001
+    expect:
+      intent: REFUND_REQUEST
+      mentionedOrderId: order-001
+
+  - scenarioId: refund-wrong-order
+    request: 下错单了，帮我退了吧
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: refund-month-no-delivery
+    request: 一个月了还没收到货，申请退款
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: refund-duplicate-item
+    request: 收到两个一模一样的，退一个可以吗
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: edge-refund-one-word
+    request: 退款
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: negative-cancel-order
+    request: 我要取消订单
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-policy-postage
+    request: 退货要自己付邮费吗
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-when-ship
+    request: 什么时候发货
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-change-address-detail
+    request: 能改成公司地址吗
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: negative-ask-discount
+    request: 这个能便宜点吗
     expect:
       intent: UNKNOWN

@@ -73,7 +73,13 @@ class Settings(BaseSettings):
     model_api_key: SecretStr | None = None
     model_name: str = "gpt-4o-mini"
     model_temperature: float = 0.0
-    model_timeout_seconds: float = 30.0
+    #: Per-attempt timeout. Deliberately short: a slow provider attempt should fail fast and be
+    #: retried, not hold a user for half a minute.
+    model_timeout_seconds: float = 10.0
+    #: Attempts per call, retries included.
+    model_max_attempts: int = 2
+    #: Wall-clock ceiling for one call, retries and backoff included.
+    model_total_deadline_seconds: float = 20.0
 
     @property
     def is_model_api_key_configured(self) -> bool:

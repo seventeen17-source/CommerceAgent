@@ -244,7 +244,8 @@ async def _run_one(
         api_key=api_key,
         model_name=model,
         temperature=0.0,
-        timeout_seconds=60.0,
+        timeout_seconds=10.0,
+        total_deadline_seconds=20.0,
     ) as client:
         adapter = OpenAICompatibleRequestUnderstandingModel(client, on_usage=usage.append)
         understood = await understand_request(task.request, model=adapter)

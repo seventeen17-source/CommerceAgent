@@ -428,7 +428,8 @@ def main(argv: list[str] | None = None) -> int:
             api_key=settings.model_api_key,
             model_name=settings.model_name,
             temperature=0.0,
-            timeout_seconds=60.0,
+            timeout_seconds=10.0,
+        total_deadline_seconds=20.0,
         ) as client:
             tasks = []
             for result in results:
