@@ -137,7 +137,10 @@ cases:
     expect:
       intent: REFUND_REQUEST
 
-  - scenarioId: refund-duplicate-item
+  # 「可以吗」在中文里是请求的礼貌形式，不是纯询问：用户明显想退，Agent 应当进入退款流程，
+  # 而不是回一句"你是想退款吗"。这与"怎么申请退货"（纯流程询问）不同——那条问的是怎么做，
+  # 这条表达的是意愿。实测模型 4/5 判退款，剩下 1 次是真实失败。
+  - scenarioId: refund-duplicate-question-form
     request: 收到两个一模一样的，退一个可以吗
     expect:
       intent: REFUND_REQUEST
