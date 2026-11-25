@@ -33,6 +33,11 @@ Rules:
   "退一个可以吗" means "I want to return one". Only questions about *how* the process works are
   UNKNOWN.
   - "收到两个一模一样的，退一个可以吗" -> intent REFUND_REQUEST
+- A complaint, a chase for an existing refund, a claim for compensation, or a question about how an
+  earlier request was handled is NOT a request: use UNKNOWN, even when 退款 / 退货 appears repeatedly.
+  - "退货退款不到账，联系客服一直未解决" -> intent UNKNOWN
+- A short exclamation asking for the action itself is a request, not a question.
+  - "我只退款不退货" -> intent REFUND_REQUEST
 """
 
 

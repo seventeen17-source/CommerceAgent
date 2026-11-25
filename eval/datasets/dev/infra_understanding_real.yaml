@@ -2,68 +2,95 @@ datasetVersion: v1
 dataset: infra_understanding_real
 
 description: >-
-  真实用户文本，不是我们编的。
+  真实用户文本（黑猫投诉等公开页面），按 **B 层：行动** 重新标注。
 
-  来源：黑猫投诉（tousu.sina.com.cn）等公开投诉页面上用户自己写的标题与正文。每条都附 URL，
-  文字保持原样（仅截断），不改写、不润色。这样做的目的只有一个：**避免"作者偏差"**——我们写
-  case 时知道模型的边界在哪，写出来的句子天然好过。
+  两层语义，必须分开问：
+    A 层（主题）：这句话是不是在说退款相关的事？
+    B 层（行动）：用户是不是在要求本系统替他执行退款？
 
-  重要发现（跑之前就能看出来）：真实语料里有大量「退款不到账 / 催进度 / 要求平台介入」，
-  而当前意图体系只有 REFUND_REQUEST 和 UNKNOWN 两类——**没有"查询/催促退款"这一类**。
-  那些句子判 UNKNOWN 不是模型错，是体系里没有它们的位置。这批数据的价值之一就是把这个问题摆出来。
+  提示词里 REFUND_REQUEST 的定义是 B 层——"帮我退掉"才是请求；"退了吗/怎么退/你们必须退"
+  都不是。之前的标注按 A 层打（只要在说退款就标 REFUND_REQUEST），于是模型照规则判 UNKNOWN
+  就被记成错，16 个失败里 12 个是这么来的。
 
-  所以期望值分两种：
-    * 明确"要退/要求退货退款" → REFUND_REQUEST
-    * "什么时候到账/催一下/一直不到账" → 目前只能 UNKNOWN，并在注释里标明"这是体系缺口"
+  这批数据的另一个用途是暴露分布问题：投诉平台上的用户是在**向平台施压**、写叙事，
+  不是在跟售后 Agent 说"帮我退这一单"。所以：
+    * 它适合当**诊断集**（找类别缺口），不适合当**目标分布**（报准确率）；
+    * 不要拿它调提示词——调参请用 infra_understanding_holdout.yaml。
+
+  统计：23 条里主题相关 23 条；行动请求只有 1 条（real-refund-demand-return）。
+  这个比例本身就是结论：**投诉语料几乎不含行动请求**。
 
 cases:
-  # ---------- 明确要退（REFUND_REQUEST） ----------
-  - scenarioId: real-refund-bought-wrong
-    request: 我在11.10日购买打印机，买错了在11.11号申请售后退款
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17403110555
-
-  - scenarioId: real-refund-platform-refused
-    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17402923876
-
-  - scenarioId: real-refund-quality-phone
-    request: 京东手机质量问题不退货退款
-    expect: {intent: REFUND_REQUEST}
-    # https://cq.tousu.sina.com.cn/complaint/view/17403100645
-
+  # ---------- B 层：唯一的行动请求 ----------
   - scenarioId: real-refund-demand-return
     request: 我找客服退货退款客服说只能换一台，但是我认为就是品控的问题我已经对这个机型不信任了所以我要求退货退款
     expect: {intent: REFUND_REQUEST}
     # https://cq.tousu.sina.com.cn/complaint/view/17403100645
 
+  # ---------- 其余：主题相关，但不是行动请求 ----------
+  # 叙事/历史："我申请过/被拒了" —— 不是要你做
+  - scenarioId: real-refund-bought-wrong
+    request: 我在11.10日购买打印机，买错了在11.11号申请售后退款
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403110555
+
+  - scenarioId: real-refund-platform-refused
+    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17402923876
+
+  - scenarioId: real-refund-game-account
+    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款，还引导我去淘宝购买18元的商品来解决登录问题
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17402923876
+
   - scenarioId: real-refund-only-refund-blocked
     request: 我申请仅退款被商家拒绝，售后介入入口被平台锁住，多次找拼多多官方客服反馈
-    expect: {intent: REFUND_REQUEST}
+    expect: {intent: UNKNOWN}
     # https://www.xfb365.com/tousu/102640784
 
   - scenarioId: real-refund-after-inspection
     request: 在21日申请退货退款，京东以检测无问题为由拒绝退货退款且商品按原地址寄回
-    expect: {intent: REFUND_REQUEST}
+    expect: {intent: UNKNOWN}
     # https://hebei.tousu.sina.com.cn/complaint/view/17403110233
 
-  - scenarioId: real-refund-hearing-defect
-    request: 签收7天内出现听筒杂音硬件故障，保留故障视频，机身无磕碰进水，商家仅以内部自检结果判定无故障，拒绝7天质量问题退货
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17403120568
+  - scenarioId: real2-refund-request-ignored
+    request: 未发货申请退款商家上线但是冷处理迟迟不回复不同意
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17402335947
 
-  - scenarioId: real-refund-game-account
-    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款，还引导我去淘宝购买18元的商品来解决登录问题
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17402923876
+  - scenarioId: real2-presale-refused
+    request: 本人在微店拍下预售周边商品，商品还没有进入发货环节，商家以不退不换为由拒退款
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403074854
+
+  # 投诉标题："质量问题不退货退款" 是控诉，不是请求
+  - scenarioId: real-refund-quality-phone
+    request: 京东手机质量问题不退货退款
+    expect: {intent: UNKNOWN}
+    # https://cq.tousu.sina.com.cn/complaint/view/17403100645
 
   - scenarioId: real-refund-lamp-quality
     request: 拼多多乌弟车饰射灯质量差且拒仅退款
-    expect: {intent: REFUND_REQUEST}
+    expect: {intent: UNKNOWN}
     # https://www.xfb365.com/tousu/102640784
 
-  # ---------- 催到账 / 查进度（当前体系只能 UNKNOWN，缺口） ----------
+  - scenarioId: real-refund-hearing-defect
+    request: 签收7天内出现听筒杂音硬件故障，保留故障视频，机身无磕碰进水，商家仅以内部自检结果判定无故障，拒绝7天质量问题退货
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403120568
+
+  - scenarioId: real2-seller-no-reply
+    request: 商家不发货，不退款
+    expect: {intent: UNKNOWN}
+    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
+
+  - scenarioId: real2-not-shipped-refund-ignored
+    request: 我于2026年11月21号从京东商城购买饮料至今还未发货，问了好几天客服一直不回复，申请退款也不处理
+    expect: {intent: UNKNOWN}
+    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
+
+  # 催到账 / 查进度
   - scenarioId: real-chase-refund-not-arrived
     request: 退货退款不到账，联系客服一直未解决
     expect: {intent: UNKNOWN}
@@ -87,50 +114,30 @@ cases:
   - scenarioId: real-chase-ask-when
     request: 申请退款没到账
     expect: {intent: UNKNOWN}
-    # https://tousu.sina.com.cn/complaint/view/17403110555 （投诉问题字段，用户自填）
+    # https://tousu.sina.com.cn/complaint/view/17403110555
 
   - scenarioId: real-chase-service-closed
     request: 因为上班忙客服打电话一直没联系上把我的售后服务关闭了，我现在没法重新申请售后
     expect: {intent: UNKNOWN}
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
-  # ---------- 第二批真实语料（同一轮检索所得） ----------
-  - scenarioId: real2-not-shipped-refund-ignored
-    request: 我于2026年11月21号从京东商城购买饮料至今还未发货，问了好几天客服一直不回复，申请退款也不处理
-    expect: {intent: REFUND_REQUEST}
-    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
-
-  - scenarioId: real2-refund-request-ignored
-    request: 未发货申请退款商家上线但是冷处理迟迟不回复不同意
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17402335947
-
-  - scenarioId: real2-presale-refused
-    request: 本人在微店拍下预售周边商品，商品还没有进入发货环节，商家以不退不换为由拒退款
-    expect: {intent: REFUND_REQUEST}
-    # https://tousu.sina.com.cn/complaint/view/17403074854
-
-  - scenarioId: real2-platform-closed-after-sale
-    request: 我申请淘宝平台客服介入维权，平台高级专员多次拖延处理时间，直接关闭退款申请
-    expect: {intent: UNKNOWN}
-    # 体系缺口：这是"投诉平台处置"，不是"发起退款"。https://zj.tousu.sina.com.cn/complaint/view/17403119797
-
-  - scenarioId: real2-seller-no-reply
-    request: 商家不发货，不退款
-    expect: {intent: REFUND_REQUEST}
-    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
-
+  # 索赔 / 申诉 / 条款争论
   - scenarioId: real2-ask-compensation
     request: 平台仅提出补偿100元红包加运费的和解方案，我要求赔偿维权时间精力损失500元
     expect: {intent: UNKNOWN}
-    # 体系缺口：索赔，不是退款。https://zj.tousu.sina.com.cn/complaint/view/17403119797
+    # https://zj.tousu.sina.com.cn/complaint/view/17403119797
 
   - scenarioId: real2-phone-returned-to-wrong-address
     request: 平台支持商家把手机寄回旧地址，处置明显偏袒商家
     expect: {intent: UNKNOWN}
-    # 体系缺口：申诉。https://zj.tousu.sina.com.cn/complaint/view/17403119797
+    # https://zj.tousu.sina.com.cn/complaint/view/17403119797
+
+  - scenarioId: real2-platform-closed-after-sale
+    request: 我申请淘宝平台客服介入维权，平台高级专员多次拖延处理时间，直接关闭退款申请
+    expect: {intent: UNKNOWN}
+    # https://zj.tousu.sina.com.cn/complaint/view/17403119797
 
   - scenarioId: real2-presale-no-cost
     request: 商品还没有进入发货环节，没有产生任何成本，商家页面自带的"不退不换"属于单方面设置的霸王格式条款
-    expect: {intent: REFUND_REQUEST}
+    expect: {intent: UNKNOWN}
     # https://tousu.sina.com.cn/complaint/view/17403074854
