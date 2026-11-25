@@ -52,6 +52,22 @@ services:
       retries: 10
       start_period: 15s
 
+  # 跨进程配额用的 Redis。只有评测跑批（多进程）需要它，应用本身不依赖：
+  # 单进程并发用信号量就够，只有在多个 worker 进程共享同一份额度时才需要一个共同计数器。
+  # 因此不做持久化——配额状态重启即失效是正确的，留着反而会让下一次跑批继承上一次的欠账。
+  redis:
+    image: redis:7-alpine
+    container_name: commerceagent-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   adminer:
     image: adminer:6.0.1
     container_name: commerceagent-adminer

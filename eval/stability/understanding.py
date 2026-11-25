@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import random
 import statistics
 import sys
@@ -32,6 +33,10 @@ from typing import Any
 
 import httpx
 import yaml
+
+#: Sibling module: the script directory is on sys.path when this file is run directly, which is the
+#: only supported way to run it (``python eval/stability/understanding.py``).
+from ratelimit import DEFAULT_REDIS_URL, TokenBucket
 
 #: The app package lives under ``agent-service``; this file lives at the repository's ``eval/``.
 #: Bootstrapping sys.path keeps the runner runnable without installing the package, which is the
@@ -56,13 +61,14 @@ _RETRYABLE = frozenset({429, 500, 502, 503, 504})
 
 @dataclass
 class Observation:
-    """One attempt: what came back, what it cost, and how many times it had to be retried."""
+    """One attempt: what came back, what it cost, retries, and time spent waiting on the budget."""
 
     passed: bool
     output: dict[str, Any]
     usage: LlmUsage | None
     error: str | None = None
     retries: int = 0
+    waited_s: float = 0.0
 
 
 @dataclass
@@ -129,9 +135,11 @@ async def attempt(
     *,
     max_retries: int,
     semaphore: asyncio.Semaphore,
+    bucket: TokenBucket | None = None,
 ) -> Observation:
-    """One logical attempt, retrying rate limits with jittered backoff."""
+    """One logical attempt, waiting on the shared budget and retrying rate limits."""
     async with semaphore:
+        waited = await bucket.acquire() if bucket is not None else 0.0
         retries = 0
         while True:
             captured: list[LlmUsage] = []
@@ -144,13 +152,16 @@ async def attempt(
                     output=output,
                     usage=captured[0] if captured else None,
                     retries=retries,
+                    waited_s=waited,
                 )
             except Exception as exc:  # noqa: BLE001 - a bad answer must be counted, not raised
                 if retries < max_retries and _is_rate_limited(exc):
                     retries += 1
                     # Full jitter: concurrent workers that all back off for the same duration simply
                     # collide again at the end of it.
-                    await asyncio.sleep(random.uniform(0.2, 0.4) * (2**retries))
+                    delay = random.uniform(0.2, 0.4) * (2**retries)
+                    await asyncio.sleep(delay)
+                    waited += delay
                     continue
                 return Observation(
                     passed=False,
@@ -158,6 +169,7 @@ async def attempt(
                     usage=captured[0] if captured else None,
                     error=f"{type(exc).__name__}: {exc}",
                     retries=retries,
+                    waited_s=waited,
                 )
 
 
@@ -173,7 +185,7 @@ def print_report(results: list[CaseResult], workers: int) -> None:
     print(
         f"workers={workers}  "
         f"{'case':36} {'pass':>9} {'rate':>7} {'p50':>8} {'p95':>8} "
-        f"{'retries':>8} {'tokens in/out':>16}"
+        f"{'retries':>8} {'waited':>8} {'tokens in/out':>16}"
     )
     for result in results:
         latencies = result.latencies()
@@ -185,10 +197,11 @@ def print_report(results: list[CaseResult], workers: int) -> None:
             else "-"
         )
         retries = sum(o.retries for o in result.observations)
+        waited = sum(o.waited_s for o in result.observations)
         print(
             f"{'':10}{result.scenario_id:36} {result.passed:>4}/{result.total:<4} "
             f"{result.rate:>6.0%} {percentile(latencies, 0.50):>7.0f}ms "
-            f"{percentile(latencies, 0.95):>7.0f}ms {retries:>8} {tokens:>16}"
+            f"{percentile(latencies, 0.95):>7.0f}ms {retries:>8} {waited:>7.1f}s {tokens:>16}"
         )
 
     for result in results:
@@ -212,16 +225,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeat", type=int, default=10, help="attempts per case (default 10)")
     parser.add_argument("--case", default="", help="only run the case with this scenarioId")
     parser.add_argument("--workers", type=int, default=1, help="concurrent attempts (default 1)")
+    parser.add_argument(
+        "--qps",
+        type=float,
+        default=0.0,
+        help="shared requests/second across every process using the same Redis key (0 = unlimited)",
+    )
+    parser.add_argument(
+        "--redis-url",
+        default=os.environ.get("REDIS_URL", DEFAULT_REDIS_URL),
+        help="Redis for the shared budget; only read when --qps > 0",
+    )
     parser.add_argument("--max-retries", type=int, default=3, help="retries on 429/5xx (default 3)")
     parser.add_argument("--out", default="", help="write a JSON report to this path")
     args = parser.parse_args(argv)
 
     if args.workers < 1:
         raise SystemExit("--workers must be at least 1")
+    if args.qps < 0:
+        raise SystemExit("--qps must not be negative")
 
     settings = get_settings()
     if not settings.is_model_api_key_configured:
         raise SystemExit("MODEL_API_KEY is not configured; set it in agent-service/.env")
+
+    os.environ["REDIS_URL"] = args.redis_url
+    bucket: TokenBucket | None = None
+    redis_client = None
+    if args.qps > 0:
+        bucket, redis_client = TokenBucket.from_env(key="eval:understanding:quota", rate=args.qps)
 
     cases = load_cases(Path(args.dataset))
     if args.case:
@@ -257,11 +289,14 @@ def main(argv: list[str] | None = None) -> int:
                             result.expect,
                             max_retries=args.max_retries,
                             semaphore=semaphore,
+                            bucket=bucket,
                         )
                     )
             started = time.perf_counter()
             observations = await asyncio.gather(*tasks)
             elapsed = time.perf_counter() - started
+        if redis_client is not None:
+            await redis_client.aclose()
 
         index = 0
         for result in results:
