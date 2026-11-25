@@ -1,15 +1,19 @@
-"""Repeat one intent-classification request N times and report the failure rate.
+"""Repeat intent-classification requests N times and report the failure rate.
 
 Why this exists separately from ``eval/runner.py``: every other dataset asserts *business state*
 ("exactly one refund row"), and those assertions can never observe this failure. The model returned
-valid JSON with ``intent: UNKNOWN``, so the graph stopped before touching any business state. The only
-place this failure is visible is the model's structured output itself - so this runner asserts that,
-and it repeats the call because a single pass proves nothing: 1/1 is not 100% reliability.
+valid JSON with ``intent: UNKNOWN``, so the graph stopped before touching any business state. The
+only place this failure is visible is the model's structured output itself - so this runner asserts
+that, and it repeats the call because a single pass proves nothing: 1/1 is not 100% reliability.
+
+Concurrency is a first-class option rather than a nicety: "how does latency degrade when several
+users ask at once" cannot be answered sequentially, and a provider's rate limit stays invisible
+until you actually cross it. Every retry is counted, because a throughput number that silently ate
+retries is a lie.
 
 It talks to the model adapter directly rather than through ``POST /runs``. That is deliberate: a run
 that classifies correctly then proceeds to move money, and measuring a classifier must not create
-refunds as a side effect. The production path is covered by the two runs that reproduced the failure;
-this runner answers "how often", which is the question the production runs cannot answer.
+refunds as a side effect.
 """
 
 from __future__ import annotations
@@ -17,17 +21,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import random
 import statistics
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 import yaml
 
 #: The app package lives under ``agent-service``; this file lives at the repository's ``eval/``.
-#: Bootstrapping sys.path here keeps the runner runnable without installing the package, which is the
+#: Bootstrapping sys.path keeps the runner runnable without installing the package, which is the
 #: same reason ``agent-service/scripts/*`` are run with ``PYTHONPATH`` set.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "agent-service"))
@@ -37,24 +44,32 @@ from app.agent.openai_request_understanding import (  # noqa: E402 - path bootst
 )
 from app.agent.request_understanding import understand_request  # noqa: E402
 from app.config.settings import get_settings  # noqa: E402
-from app.llm.openai_compatible import OpenAICompatibleJsonClient  # noqa: E402
+from app.llm.openai_compatible import (  # noqa: E402
+    OpenAICompatibleJsonClient,
+)
 from app.llm.usage import LlmUsage  # noqa: E402
+
+#: HTTP statuses worth retrying. 429 is the provider saying "too fast" and is the whole point of
+#: running concurrently: it is invisible when calls are sequential.
+_RETRYABLE = frozenset({429, 500, 502, 503, 504})
 
 
 @dataclass
 class Observation:
-    """One attempt: what came back, and what it cost."""
+    """One attempt: what came back, what it cost, and how many times it had to be retried."""
 
     passed: bool
     output: dict[str, Any]
     usage: LlmUsage | None
     error: str | None = None
+    retries: int = 0
 
 
 @dataclass
 class CaseResult:
     scenario_id: str
     request: str
+    expect: dict[str, Any]
     observations: list[Observation] = field(default_factory=list)
 
     @property
@@ -93,46 +108,57 @@ def matches(output: dict[str, Any], expect: dict[str, Any]) -> bool:
     return True
 
 
-async def observe(
+def _is_rate_limited(exc: BaseException) -> bool:
+    """Whether the failure was the provider's 429, dug out of the client's wrapped error.
+
+    ``OpenAICompatibleJsonClient`` deliberately collapses transport detail into one error type, so
+    the status has to come from the exception chain, not from a string match on the message.
+    """
+    cause: BaseException | None = exc
+    while cause is not None:
+        if isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code in _RETRYABLE:
+            return True
+        cause = cause.__cause__
+    return False
+
+
+async def attempt(
+    client: OpenAICompatibleJsonClient,
     message: str,
     expect: dict[str, Any],
     *,
-    repeat: int,
-    model_name: str,
-    base_url: str,
-    api_key: Any,
-) -> CaseResult:
-    result = CaseResult(scenario_id="", request=message)
-    async with OpenAICompatibleJsonClient(
-        base_url=base_url,
-        api_key=api_key,
-        model_name=model_name,
-        temperature=0.0,
-        timeout_seconds=60.0,
-    ) as client:
-        for _ in range(repeat):
+    max_retries: int,
+    semaphore: asyncio.Semaphore,
+) -> Observation:
+    """One logical attempt, retrying rate limits with jittered backoff."""
+    async with semaphore:
+        retries = 0
+        while True:
             captured: list[LlmUsage] = []
             adapter = OpenAICompatibleRequestUnderstandingModel(client, on_usage=captured.append)
             try:
                 understood = await understand_request(message, model=adapter)
                 output = understood.model_dump(by_alias=True, mode="json")
-                result.observations.append(
-                    Observation(
-                        passed=matches(output, expect),
-                        output=output,
-                        usage=captured[0] if captured else None,
-                    )
+                return Observation(
+                    passed=matches(output, expect),
+                    output=output,
+                    usage=captured[0] if captured else None,
+                    retries=retries,
                 )
             except Exception as exc:  # noqa: BLE001 - a bad answer must be counted, not raised
-                result.observations.append(
-                    Observation(
-                        passed=False,
-                        output={},
-                        usage=captured[0] if captured else None,
-                        error=f"{type(exc).__name__}: {exc}",
-                    )
+                if retries < max_retries and _is_rate_limited(exc):
+                    retries += 1
+                    # Full jitter: concurrent workers that all back off for the same duration simply
+                    # collide again at the end of it.
+                    await asyncio.sleep(random.uniform(0.2, 0.4) * (2**retries))
+                    continue
+                return Observation(
+                    passed=False,
+                    output={},
+                    usage=captured[0] if captured else None,
+                    error=f"{type(exc).__name__}: {exc}",
+                    retries=retries,
                 )
-    return result
 
 
 def percentile(values: list[int], fraction: float) -> float:
@@ -143,8 +169,12 @@ def percentile(values: list[int], fraction: float) -> float:
     return float(ordered[index])
 
 
-def print_report(results: list[CaseResult]) -> None:
-    print(f"{'case':40} {'pass':>9} {'rate':>7} {'p50':>8} {'p95':>8} {'tokens in/out':>16}")
+def print_report(results: list[CaseResult], workers: int) -> None:
+    print(
+        f"workers={workers}  "
+        f"{'case':36} {'pass':>9} {'rate':>7} {'p50':>8} {'p95':>8} "
+        f"{'retries':>8} {'tokens in/out':>16}"
+    )
     for result in results:
         latencies = result.latencies()
         prompt_tokens = [o.usage.prompt_tokens or 0 for o in result.observations if o.usage]
@@ -154,17 +184,18 @@ def print_report(results: list[CaseResult]) -> None:
             if prompt_tokens
             else "-"
         )
+        retries = sum(o.retries for o in result.observations)
         print(
-            f"{result.scenario_id:40} {result.passed:>4}/{result.total:<4} "
+            f"{'':10}{result.scenario_id:36} {result.passed:>4}/{result.total:<4} "
             f"{result.rate:>6.0%} {percentile(latencies, 0.50):>7.0f}ms "
-            f"{percentile(latencies, 0.95):>7.0f}ms {tokens:>16}"
+            f"{percentile(latencies, 0.95):>7.0f}ms {retries:>8} {tokens:>16}"
         )
 
     for result in results:
         for observation in result.failures():
             print(f"\nFAIL {result.scenario_id}")
             print(f"  request : {result.request}")
-            print(f"  expected: (see dataset)")
+            print(f"  expect  : {json.dumps(result.expect, ensure_ascii=False)}")
             print(f"  got     : {json.dumps(observation.output, ensure_ascii=False)}")
             if observation.error:
                 print(f"  error   : {observation.error}")
@@ -180,8 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--repeat", type=int, default=10, help="attempts per case (default 10)")
     parser.add_argument("--case", default="", help="only run the case with this scenarioId")
+    parser.add_argument("--workers", type=int, default=1, help="concurrent attempts (default 1)")
+    parser.add_argument("--max-retries", type=int, default=3, help="retries on 429/5xx (default 3)")
     parser.add_argument("--out", default="", help="write a JSON report to this path")
     args = parser.parse_args(argv)
+
+    if args.workers < 1:
+        raise SystemExit("--workers must be at least 1")
 
     settings = get_settings()
     if not settings.is_model_api_key_configured:
@@ -192,29 +228,59 @@ def main(argv: list[str] | None = None) -> int:
         cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
         if not cases:
             raise SystemExit(f"no case with scenarioId {args.case!r}")
-    results: list[CaseResult] = []
+
+    results = [
+        CaseResult(
+            scenario_id=case.get("scenarioId") or case["request"][:24],
+            request=case["request"],
+            expect=case.get("expect") or {},
+        )
+        for case in cases
+    ]
 
     async def run_all() -> None:
-        for case in cases:
-            result = await observe(
-                case["request"],
-                case.get("expect") or {},
-                repeat=args.repeat,
-                model_name=settings.model_name,
-                base_url=settings.model_base_url,
-                api_key=settings.model_api_key,
-            )
-            result.scenario_id = case.get("scenarioId") or case["request"][:24]
-            results.append(result)
+        semaphore = asyncio.Semaphore(args.workers)
+        async with OpenAICompatibleJsonClient(
+            base_url=settings.model_base_url,
+            api_key=settings.model_api_key,
+            model_name=settings.model_name,
+            temperature=0.0,
+            timeout_seconds=60.0,
+        ) as client:
+            tasks = []
+            for result in results:
+                for _ in range(args.repeat):
+                    tasks.append(
+                        attempt(
+                            client,
+                            result.request,
+                            result.expect,
+                            max_retries=args.max_retries,
+                            semaphore=semaphore,
+                        )
+                    )
+            started = time.perf_counter()
+            observations = await asyncio.gather(*tasks)
+            elapsed = time.perf_counter() - started
+
+        index = 0
+        for result in results:
+            result.observations = observations[index : index + args.repeat]
+            index += args.repeat
+
+        total = len(observations)
+        if total and elapsed > 0:
+            print(f"elapsed {elapsed:.1f}s  throughput {total / elapsed:.2f} calls/s")
 
     asyncio.run(run_all())
-    print_report(results)
+    print_report(results, args.workers)
 
     if args.out:
         payload = {
             "dataset": str(args.dataset),
             "model": settings.model_name,
             "repeat": args.repeat,
+            "workers": args.workers,
             "generatedAt": datetime.now(UTC).isoformat(),
             "cases": [
                 {
@@ -224,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
                     "total": r.total,
                     "rate": r.rate,
                     "latencyMs": r.latencies(),
+                    "retries": sum(o.retries for o in r.observations),
                     "failures": [
                         {
                             "output": o.output,
@@ -237,7 +304,9 @@ def main(argv: list[str] | None = None) -> int:
             ],
         }
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        Path(args.out).write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         print(f"\nreport: {args.out}")
 
     return 0
