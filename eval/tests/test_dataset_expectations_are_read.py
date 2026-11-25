@@ -3,7 +3,7 @@
 A typo in a case file is the quietest failure this suite can have: the YAML loads, the case runs,
 nothing is asserted, and the case reports a pass -- the exact "assertion that cannot fail" shape the
 US2 work kept running into. So the vocabulary is checked mechanically, and the keys are extracted
-from the runner's own source *rather than listed here*: a hand-kept list would drift in precisely the
+from the runner's own source *rather than listed here*: a hand-kept list would drift in exactly the
 same way the case files do.
 """
 
@@ -17,7 +17,7 @@ import yaml
 
 _EVAL_DIR = Path(__file__).resolve().parent.parent
 
-#: ``expect.get("x")`` and ``expect["x"]`` are the two ways the runner reads an expectation.
+#: ``expect.get("x")`` and ``expect["x"]`` are how the business runner reads an expectation.
 _READ_KEYS = frozenset(
     re.findall(
         r"""expect(?:\.get\(|\[)\s*["']([A-Za-z][A-Za-z0-9]*)["']""",
@@ -27,8 +27,17 @@ _READ_KEYS = frozenset(
 
 
 def _cases() -> list[tuple[Path, dict[str, Any]]]:
+    """Business-state cases only.
+
+    The stability runner (``infra*`` datasets) is schema-agnostic: it compares whatever keys
+    the case declares against the model's output, so there is no fixed vocabulary to drift. An
+    unknown key there makes the case fail rather than pass silently - which is the failure mode
+    this test exists to prevent, so those files are out of scope rather than exempted by a list.
+    """
     found: list[tuple[Path, dict[str, Any]]] = []
     for path in sorted((_EVAL_DIR / "datasets").rglob("*.yaml")):
+        if path.name.startswith("infra"):
+            continue
         payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for case in payload.get("cases") or []:
             found.append((path, case))

@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from metrics import format_ms, summary
+
 __all__ = ["build_cases", "build_cases_from_records", "write_report"]
 
 _STYLE = """
@@ -61,7 +63,7 @@ def _case_dict(
     latencies: list[int],
     failures: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    ordered = sorted(latencies)
+    stats = summary(latencies)
     return {
         "scenarioId": scenario_id,
         "request": request,
@@ -69,9 +71,12 @@ def _case_dict(
         "passed": passed,
         "total": total,
         "rate": (passed / total) if total else 0.0,
-        "p50": _percentile(ordered, 0.50),
-        "p95": _percentile(ordered, 0.95),
-        "max": ordered[-1] if ordered else 0,
+        "n": stats["n"],
+        "p50": stats["p50"],
+        "p90": stats["p90"],
+        "p95": stats["p95"],
+        "p99": stats["p99"],
+        "max": stats["max"],
         "failures": failures,
     }
 
@@ -147,13 +152,6 @@ def build_cases_from_records(records: list[dict[str, Any]]) -> list[dict[str, An
     return cases
 
 
-def _percentile(values: list[int], fraction: float) -> int:
-    if not values:
-        return 0
-    index = min(len(values) - 1, int(round(fraction * (len(values) - 1))))
-    return values[index]
-
-
 def _card(label: str, value: str) -> str:
     return (
         f'<div class="card"><div class="label">{html.escape(label)}</div>'
@@ -173,9 +171,10 @@ def write_report(
     """Write the page. Rewritten on every run, so it always matches the run it describes."""
     total = sum(case["total"] for case in cases)
     passed = sum(case["passed"] for case in cases)
+    samples = sum(case["n"] for case in cases)
     rate = (passed / total * 100) if total else 0.0
-    all_latencies = sorted(case["p50"] for case in cases if case["p50"])
-    slowest = max((case["max"] for case in cases), default=0) or 1
+    worst_p95 = max((case["p95"] for case in cases if case["p95"] is not None), default=None)
+    slowest = max((case["p95"] or 0) for case in cases) or 1
     generated = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
     refresh = _AUTO_REFRESH.format(seconds=refresh_seconds) if refresh_seconds > 0 else ""
@@ -183,15 +182,17 @@ def write_report(
     for index, case in enumerate(cases, start=1):
         ok = case["rate"] == 1.0
         mark = "pass" if ok else "fail"
-        bar = int(case["p95"] / slowest * 100) if slowest else 0
+        bar = int((case["p95"] or 0) / slowest * 100)
         rows.append(
             f"<tr><td class='num'>{index}</td>"
             f"<td><code>{html.escape(case['scenarioId'])}</code></td>"
             f"<td>{html.escape(case['request'])}</td>"
             f"<td><code>{html.escape(json.dumps(case['expect'], ensure_ascii=False))}</code></td>"
             f"<td class='num {mark}'>{case['passed']}/{case['total']}</td>"
+            f"<td class='num'>{case['n']}</td>"
             f"<td><div class='bar-wrap'><div class='bar' style='width:{bar}%'></div></div></td>"
-            f"<td class='num'>{case['p50']} / {case['p95']} ms</td>"
+            f"<td class='num'>{format_ms(case['p50'])} / {format_ms(case['p95'])}</td>"
+            f"<td class='num'>{format_ms(case['p99'])}</td>"
             f"</tr>"
         )
 
@@ -225,8 +226,8 @@ def write_report(
             _card("通过率", f"{rate:.1f}%"),
             _card("通过 / 总数", f"{passed}/{total}"),
             _card("用例数", str(len(cases))),
-            _card("最慢用例 p95", f"{slowest} ms"),
-            _card("中位用例 p50", f"{_percentile(all_latencies, 0.5)} ms"),
+            _card("样本数（每用例次数）", str(samples)),
+            _card("最慢用例 p95", format_ms(worst_p95)),
         ]
     )
 
@@ -242,10 +243,11 @@ def write_report(
 </div>
 
 <h2>用例明细</h2>
-<table><thead><tr><th>#</th><th>case</th><th>请求</th><th>期望</th><th>通过</th>
-<th>延迟</th><th>p50 / p95</th></tr></thead><tbody>
+<table><thead><tr><th>#</th><th>case</th><th>请求</th><th>期望</th><th>通过</th><th>n</th>
+<th>延迟</th><th>p50 / p95</th><th>p99</th></tr></thead><tbody>
 {"".join(rows)}
 </tbody></table>
+<p class="meta">p99 在 n &lt; 100 时显示 n/a：nearest-rank 下它接近最大值，印出来会误导。</p>
 
 <h2>失败明细（{len(failure_blocks)} 条）</h2>
 {"".join(failure_blocks) or '<p class="meta">本次运行没有失败用例。</p>'}

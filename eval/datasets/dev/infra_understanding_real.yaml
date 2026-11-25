@@ -1,0 +1,95 @@
+datasetVersion: v1
+dataset: infra_understanding_real
+
+description: >-
+  真实用户文本，不是我们编的。
+
+  来源：黑猫投诉（tousu.sina.com.cn）等公开投诉页面上用户自己写的标题与正文。每条都附 URL，
+  文字保持原样（仅截断），不改写、不润色。这样做的目的只有一个：**避免"作者偏差"**——我们写
+  case 时知道模型的边界在哪，写出来的句子天然好过。
+
+  重要发现（跑之前就能看出来）：真实语料里有大量「退款不到账 / 催进度 / 要求平台介入」，
+  而当前意图体系只有 REFUND_REQUEST 和 UNKNOWN 两类——**没有"查询/催促退款"这一类**。
+  那些句子判 UNKNOWN 不是模型错，是体系里没有它们的位置。这批数据的价值之一就是把这个问题摆出来。
+
+  所以期望值分两种：
+    * 明确"要退/要求退货退款" → REFUND_REQUEST
+    * "什么时候到账/催一下/一直不到账" → 目前只能 UNKNOWN，并在注释里标明"这是体系缺口"
+
+cases:
+  # ---------- 明确要退（REFUND_REQUEST） ----------
+  - scenarioId: real-refund-bought-wrong
+    request: 我在11.10日购买打印机，买错了在11.11号申请售后退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403110555
+
+  - scenarioId: real-refund-platform-refused
+    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17402923876
+
+  - scenarioId: real-refund-quality-phone
+    request: 京东手机质量问题不退货退款
+    expect: {intent: REFUND_REQUEST}
+    # https://cq.tousu.sina.com.cn/complaint/view/17403100645
+
+  - scenarioId: real-refund-demand-return
+    request: 我找客服退货退款客服说只能换一台，但是我认为就是品控的问题我已经对这个机型不信任了所以我要求退货退款
+    expect: {intent: REFUND_REQUEST}
+    # https://cq.tousu.sina.com.cn/complaint/view/17403100645
+
+  - scenarioId: real-refund-only-refund-blocked
+    request: 我申请仅退款被商家拒绝，售后介入入口被平台锁住，多次找拼多多官方客服反馈
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xfb365.com/tousu/102640784
+
+  - scenarioId: real-refund-after-inspection
+    request: 在21日申请退货退款，京东以检测无问题为由拒绝退货退款且商品按原地址寄回
+    expect: {intent: REFUND_REQUEST}
+    # https://hebei.tousu.sina.com.cn/complaint/view/17403110233
+
+  - scenarioId: real-refund-hearing-defect
+    request: 签收7天内出现听筒杂音硬件故障，保留故障视频，机身无磕碰进水，商家仅以内部自检结果判定无故障，拒绝7天质量问题退货
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403120568
+
+  - scenarioId: real-refund-game-account
+    request: 我在平台内申请售后退款，平台客服拒绝给我办理退款，还引导我去淘宝购买18元的商品来解决登录问题
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17402923876
+
+  - scenarioId: real-refund-lamp-quality
+    request: 拼多多乌弟车饰射灯质量差且拒仅退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xfb365.com/tousu/102640784
+
+  # ---------- 催到账 / 查进度（当前体系只能 UNKNOWN，缺口） ----------
+  - scenarioId: real-chase-refund-not-arrived
+    request: 退货退款不到账，联系客服一直未解决
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403110555
+
+  - scenarioId: real-chase-returned-no-refund
+    request: 商品已经退回，退款一直不到账，商家客服京东客服一直让重新申请售后
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403110555
+
+  - scenarioId: real-chase-shows-done-no-money
+    request: 在京东上点了东西后退款了，显示退了但是一直不到账，问客服客服就说让等着
+    expect: {intent: UNKNOWN}
+    # https://zj.tousu.sina.com.cn/complaint/view/17403121575
+
+  - scenarioId: real-chase-refund-completed-not-arrived
+    request: 京东退款已完成但实际并未到账，在App上显示退款在完成，但款项并未到账
+    expect: {intent: UNKNOWN}
+    # https://cq.tousu.sina.com.cn/complaint/view/17403119874
+
+  - scenarioId: real-chase-ask-when
+    request: 申请退款没到账
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403110555 （投诉问题字段，用户自填）
+
+  - scenarioId: real-chase-service-closed
+    request: 因为上班忙客服打电话一直没联系上把我的售后服务关闭了，我现在没法重新申请售后
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403110555

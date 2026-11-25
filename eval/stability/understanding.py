@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import metrics as eval_metrics
 import yaml
 
 #: The app package uses PEP 695 type aliases (``type X = ...``), which need 3.12+. Without this
@@ -120,8 +121,18 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
 
 
 def matches(output: dict[str, Any], expect: dict[str, Any]) -> bool:
-    """Every declared expectation must hold. Absent keys are not asserted."""
+    """Every declared expectation must hold.
+
+    ``intentIn`` is the coarse assertion: "the model understood this is about a refund, whichever
+    bucket it chose". The exact ``intent`` is the fine one. Keeping them apart stops a taxonomy gap
+    from being reported as a comprehension failure - a distinction that only became visible once
+    real user texts were in the set.
+    """
     for key, wanted in expect.items():
+        if key == "intentIn":
+            if output.get("intent") not in wanted:
+                return False
+            continue
         if output.get(key) != wanted:
             return False
     return True
@@ -187,11 +198,12 @@ async def attempt(
 
 
 def percentile(values: list[int], fraction: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    index = min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))
-    return float(ordered[index])
+    """The eval tool's single nearest-rank definition, kept as 0.0 for an empty sample.
+
+    The implementation lives in :mod:`metrics` so this runner, the queue runner and the HTML
+    report cannot drift apart again.
+    """
+    return eval_metrics.percentile(values, fraction) or 0.0
 
 
 def _persist_rows(results: list[CaseResult], model_name: str, dataset: str) -> list[dict[str, Any]]:
@@ -255,6 +267,7 @@ def render_markdown(
         o.usage.completion_tokens or 0 for r in results for o in r.observations if o.usage
     ]
     rate = (passed / total * 100) if total else 0.0
+    overall = eval_metrics.summary(latencies)
     generated = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
     lines = [
@@ -277,26 +290,30 @@ def render_markdown(
         f"| 用例数 | {len(results)} |",
         f"| 通过 / 总数 | **{passed} / {total}** |",
         f"| 通过率 | **{rate:.1f}%** |",
-        f"| p50 / p95 | {percentile(latencies, 0.50):.0f} / {percentile(latencies, 0.95):.0f} ms |",
+        f"| p50 / p95 / p99（n={overall['n']}） | "
+        f"{eval_metrics.format_ms(overall['p50'])} / {eval_metrics.format_ms(overall['p95'])} / "
+        f"{eval_metrics.format_ms(overall['p99'])} |",
         f"| 平均 token（入/出） | "
         f"{statistics.mean(prompt_tokens):.0f} / {statistics.mean(completion_tokens):.0f} |",
         "",
         "## 用例明细",
         "",
-        "| # | case | 请求 | 期望 | 通过 | 通过率 | p50 | p95 | 出 token |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| # | case | 请求 | 期望 | 通过 | 通过率 | n | p50 | p95 | p99 | 出 token |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     for index, result in enumerate(results, start=1):
         case_latencies = result.latencies()
+        case_stats = eval_metrics.summary(case_latencies)
         out_tokens = [o.usage.completion_tokens or 0 for o in result.observations if o.usage]
         expect = json.dumps(result.expect, ensure_ascii=False)
         mark = "" if result.rate == 1.0 else " ⚠️"
         lines.append(
             f"| {index} | `{result.scenario_id}`{mark} | {result.request} | `{expect}` | "
-            f"{result.passed}/{result.total} | {result.rate:.0%} | "
-            f"{percentile(case_latencies, 0.50):.0f} | "
-            f"{percentile(case_latencies, 0.95):.0f} | "
+            f"{result.passed}/{result.total} | {result.rate:.0%} | {case_stats['n']} | "
+            f"{eval_metrics.format_ms(case_stats['p50'])} | "
+            f"{eval_metrics.format_ms(case_stats['p95'])} | "
+            f"{eval_metrics.format_ms(case_stats['p99'])} | "
             f"{statistics.mean(out_tokens):.0f} |"
         )
 
@@ -324,11 +341,12 @@ def render_markdown(
 def print_report(results: list[CaseResult], workers: int) -> None:
     print(
         f"workers={workers}  "
-        f"{'case':36} {'pass':>9} {'rate':>7} {'p50':>8} {'p95':>8} "
+        f"{'case':36} {'pass':>9} {'rate':>7} {'n':>4} {'p50':>8} {'p95':>8} {'p99':>8} "
         f"{'retries':>8} {'waited':>8} {'tokens in/out':>16}"
     )
     for result in results:
         latencies = result.latencies()
+        stats = eval_metrics.summary(latencies)
         prompt_tokens = [o.usage.prompt_tokens or 0 for o in result.observations if o.usage]
         completion_tokens = [o.usage.completion_tokens or 0 for o in result.observations if o.usage]
         tokens = (
@@ -340,8 +358,11 @@ def print_report(results: list[CaseResult], workers: int) -> None:
         waited = sum(o.waited_s for o in result.observations)
         print(
             f"{'':10}{result.scenario_id:36} {result.passed:>4}/{result.total:<4} "
-            f"{result.rate:>6.0%} {percentile(latencies, 0.50):>7.0f}ms "
-            f"{percentile(latencies, 0.95):>7.0f}ms {retries:>8} {waited:>7.1f}s {tokens:>16}"
+            f"{result.rate:>6.0%} {stats['n']:>4} "
+            f"{eval_metrics.format_ms(stats['p50']):>8} "
+            f"{eval_metrics.format_ms(stats['p95']):>8} "
+            f"{eval_metrics.format_ms(stats['p99']):>8} "
+            f"{retries:>8} {waited:>7.1f}s {tokens:>16}"
         )
 
     for result in results:

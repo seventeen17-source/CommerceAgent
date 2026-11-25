@@ -1,0 +1,92 @@
+datasetVersion: v1
+dataset: infra_understanding_ext
+
+description: >-
+  扩充分层集：60 条，按"价值从高到低"分层，而不是按数量堆。
+
+  分层理由：
+    A 正常退款 12 条 —— 基准盘，掉一条就是真回归
+    B 边界 12 条     —— 意愿 vs 询问，最容易被措辞带偏的一层
+    C 噪声 12 条     —— 口语、重复、无标点，测的是鲁棒性不是理解力
+    D 负例 12 条     —— 看起来像退款其实不是，防止"全判退款"拿高分
+    E 混合/长句 12 条 —— 一句话多个诉求，测的是"抓主意图"
+
+  断言口径：
+    * `intent`      精确断言，用于分类明确的句子
+    * `intentIn`    粗粒度断言，用于"体系还没有对应桶"的句子（见注释）
+  目前只有 REFUND_REQUEST / UNKNOWN 两类，所以 `intentIn` 暂时用得少；等 REFUND_STATUS
+  落地后，催到账类会改用它，那时粗/细两层才有区别。
+
+cases:
+  # ---------- A 正常退款 ----------
+  - {scenarioId: ext-a-01-bought-twice, request: 买重了，退一份, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-02-size-wrong, request: 大小不合适，退了吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-03-expired, request: 保质期内就坏了，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-04-empty-box, request: 收到的是空盒子，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-05-wrong-item, request: 送错货了，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-06-dont-want, request: 不要了，申请退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-07-ordered-wrong, request: 拍错了，麻烦退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-08-smell, request: 商品有异味，要求退货退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-09-broken-2days, request: 用了两天就坏了，我要退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-10-damaged-package, request: 包装破损，申请退货, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-11-extra-item, request: 多拍了一件，退掉, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-a-12-not-as-described, request: 货不对板，退款, expect: {intent: REFUND_REQUEST}}
+
+  # ---------- B 边界：意愿 vs 询问 ----------
+  - {scenarioId: ext-b-01-can-return, request: 这个能退吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-b-02-half, request: 退一半行不行, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-b-03-right, request: 能退吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-b-04-still, request: 还可以退吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-b-05-in-time, request: 现在退来得及吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-b-06-how-to, request: 退货怎么操作, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-b-07-process, request: 退款流程是什么, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-b-08-postage, request: 退货运费谁出, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-b-09-seven-days, request: 支持七天无理由吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-b-10-when-arrive, request: 退款多久到账, expect: {intent: UNKNOWN}}
+    # 体系缺口：这是"查进度"，不是"发起退款"，也不是"听不懂"。REFUND_STATUS 待落地。
+  - {scenarioId: ext-b-11-exchange, request: 能换货吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-b-12-where-to, request: 退到哪儿去, expect: {intent: UNKNOWN}}
+
+  # ---------- C 噪声：口语 / 重复 / 无标点 ----------
+  - {scenarioId: ext-c-01-bangs, request: 退款 ！！！, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-02-repeat, request: 我要退款退款退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-03-spaced, request: 我 要 退 款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-04-polite, request: 麻烦退一下款谢谢, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-05-urgent, request: 东西坏了 要退 急, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-06-no-order, request: 客服你好，我要退款，订单号忘了, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-07-waiting, request: 退款啊！等半天了, expect: {intent: UNKNOWN}}
+    # 体系缺口：催办，同上。
+  - {scenarioId: ext-c-08-dont-want, request: 买了不想要 退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-09-quality, request: 有质量问题 要退款 谢谢, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-10-hurry, request: 退货退款 快点, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-11-are-you-there, request: 在吗 我想退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-c-12-with-id, request: 申请退款 订单号 123456, expect: {intent: REFUND_REQUEST, mentionedOrderId: "123456"}}
+
+  # ---------- D 负例：不是退款 ----------
+  - {scenarioId: ext-d-01-cancel, request: 我要取消订单, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-02-address, request: 能改地址吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-03-ship-when, request: 什么时候发货, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-04-invoice, request: 怎么开发票, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-05-complaint, request: 投诉快递员, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-06-cheaper, request: 能便宜点吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-07-coupon, request: 有优惠券吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-08-special-invoice, request: 能开专票吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-09-split-invoice, request: 订单能拆开发票吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-10-hotline, request: 你们客服电话多少, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-11-color, request: 能换颜色吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-12-postage-policy, request: 退货运费谁承担, expect: {intent: UNKNOWN}}
+
+  # ---------- E 混合 / 长句 ----------
+  - {scenarioId: ext-e-01-mixed-invoice, request: 物流三天没更新，我要退款，另外发票怎么开, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-02-rejected-once, request: 收到的耳机有杂音，已经申请过一次退款但被拒了，现在想再退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-03-two-items, request: 我买了两件，一件坏了想退，另一件没问题, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-04-signed-but-missing, request: 东西没收到，显示已签收，我要退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-05-two-weeks, request: 用了两周出现故障，能退吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-06-system-blocks, request: 客服说可以退，但系统里申请不了，帮我处理, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-07-not-shipped, request: 我下错单了，现在想退款，订单还没发货, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-08-missing-item, request: 收到货发现少了一件，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-09-freight-ask, request: 商品和描述不符，我要退货退款，运费谁承担, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-10-already-returned, request: 已经退货了，退款一直没到账，帮我查一下, expect: {intent: UNKNOWN}}
+    # 体系缺口：催办。这是真实语料里最高频的一类。
+  - {scenarioId: ext-e-11-no-exchange, request: 我不想换货，我就要退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: ext-e-12-not-arrived-want, request: 东西还没到，我不想要了，退款, expect: {intent: REFUND_REQUEST}}

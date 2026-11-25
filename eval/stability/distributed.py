@@ -47,6 +47,7 @@ from app.agent.request_understanding import understand_request  # noqa: E402
 from app.config.settings import get_settings  # noqa: E402
 from app.llm.openai_compatible import OpenAICompatibleJsonClient  # noqa: E402
 from app.llm.usage import LlmUsage  # noqa: E402
+from metrics import format_ms, summary  # noqa: E402 - path bootstrap for the eval package
 from persist import persist  # noqa: E402
 from report import build_cases_from_records, write_report  # noqa: E402
 
@@ -326,19 +327,29 @@ def _print_summary(records: list[dict[str, Any]]) -> None:
         for record in records
         if record["usage"] and record["usage"]["latencyMs"] is not None
     ]
-    latencies.sort()
     passed = sum(1 for record in records if record["passed"])
-    p50 = latencies[len(latencies) // 2] if latencies else 0
-    p95 = latencies[int(len(latencies) * 0.95)] if latencies else 0
+    stats = summary(latencies)
     print(
         f"overall {passed}/{len(records)} = {passed / len(records):.1%}"
         if records
         else "no results"
     )
-    print(f"p50={p50}ms p95={p95}ms")
+    print(
+        f"n={stats['n']} p50={format_ms(stats['p50'])} "
+        f"p95={format_ms(stats['p95'])} p99={format_ms(stats['p99'])}"
+    )
     for scenario, items in sorted(by_scenario.items()):
         ok = sum(1 for item in items if item["passed"])
-        print(f"  {scenario:36} {ok}/{len(items)}")
+        case_latencies = [
+            item["usage"]["latencyMs"]
+            for item in items
+            if item.get("usage") and item["usage"].get("latencyMs") is not None
+        ]
+        case_stats = summary(case_latencies)
+        print(
+            f"  {scenario:36} {ok}/{len(items)} "
+            f"n={case_stats['n']} p95={format_ms(case_stats['p95'])}"
+        )
 
 
 def _reclaim(client: Any, after_seconds: int) -> int:
