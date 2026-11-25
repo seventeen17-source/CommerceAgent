@@ -56,6 +56,7 @@ from report import build_cases, write_report
 #: Bootstrapping sys.path keeps the runner runnable without installing the package, which is the
 #: same reason ``agent-service/scripts/*`` are run with ``PYTHONPATH`` set.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATASET = _REPO_ROOT / "eval" / "datasets" / "dev" / "infra_understanding.yaml"
 sys.path.insert(0, str(_REPO_ROOT / "agent-service"))
 
 from app.agent.openai_request_understanding import (  # noqa: E402 - path bootstrap above
@@ -90,6 +91,7 @@ class CaseResult:
     scenario_id: str
     request: str
     expect: dict[str, Any]
+    dataset: str = ""
     observations: list[Observation] = field(default_factory=list)
 
     @property
@@ -216,7 +218,7 @@ def _persist_rows(results: list[CaseResult], model_name: str, dataset: str) -> l
             rows.append(
                 {
                     "batch_id": batch_id,
-                    "dataset": Path(dataset).stem,
+                    "dataset": result.dataset or Path(dataset).stem,
                     "scenario_id": result.scenario_id,
                     "attempt": attempt,
                     "model_name": usage.model_name if usage else model_name,
@@ -381,7 +383,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--dataset",
-        default=str(_REPO_ROOT / "eval" / "datasets" / "dev" / "infra_understanding.yaml"),
+        action="append",
+        default=[],
+        help="dataset file; repeat the flag to run several and report them as one batch",
     )
     parser.add_argument("--repeat", type=int, default=10, help="attempts per case (default 10)")
     parser.add_argument("--case", default="", help="only run the case with this scenarioId")
@@ -427,7 +431,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.qps > 0:
         bucket, redis_client = TokenBucket.from_env(key="eval:understanding:quota", rate=args.qps)
 
-    cases = load_cases(Path(args.dataset))
+    paths = [Path(item) for item in args.dataset] or [DEFAULT_DATASET]
+    dataset_label = ", ".join(_display_path(str(path)) for path in paths)
+    cases: list[dict[str, Any]] = []
+    for path in paths:
+        for case in load_cases(path):
+            # Stamped here so persistence can attribute a call to the file it came from, even when
+            # one batch spans several datasets.
+            cases.append({**case, "_dataset": path.stem})
     if args.case:
         cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
         if not cases:
@@ -438,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
             scenario_id=case.get("scenarioId") or case["request"][:24],
             request=case["request"],
             expect=case.get("expect") or {},
+            dataset=case.get("_dataset", ""),
         )
         for case in cases
     ]
@@ -485,14 +497,14 @@ def main(argv: list[str] | None = None) -> int:
     print_report(results, args.workers)
 
     if not args.no_persist:
-        saved = persist(_persist_rows(results, settings.model_name, str(args.dataset)))
+        saved = persist(_persist_rows(results, settings.model_name, paths[0].stem))
         if saved:
             print(f"persisted {saved} eval calls into agent.eval_calls")
 
     if args.out:
         markdown = render_markdown(
             results,
-            dataset=_display_path(str(args.dataset)),
+            dataset=dataset_label,
             model=settings.model_name,
             workers=args.workers,
             repeat=args.repeat,
@@ -507,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
             page_path,
             cases=build_cases(results),
             model=settings.model_name,
-            dataset=_display_path(str(args.dataset)),
+            dataset=dataset_label,
             detail=f"{args.workers} workers · 每条 {args.repeat} 次 · 耗时 {elapsed:.1f}s",
             refresh_seconds=args.refresh,
         )
