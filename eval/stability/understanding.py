@@ -47,6 +47,7 @@ if sys.version_info < (3, 12):
 
 #: Sibling module: the script directory is on sys.path when this file is run directly, which is the
 #: only supported way to run it (``python eval/stability/understanding.py``).
+from persist import persist
 from ratelimit import DEFAULT_REDIS_URL, TokenBucket
 from report import build_cases, write_report
 
@@ -191,6 +192,36 @@ def percentile(values: list[int], fraction: float) -> float:
     ordered = sorted(values)
     index = min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))
     return float(ordered[index])
+
+
+def _persist_rows(results: list[CaseResult], model_name: str, dataset: str) -> list[dict[str, Any]]:
+    """One row per attempt, so "when did it get slower" is a query rather than a memory."""
+    batch_id = time.strftime("%Y%m%d-%H%M%S")
+    rows: list[dict[str, Any]] = []
+    for result in results:
+        for attempt, observation in enumerate(result.observations, start=1):
+            usage = observation.usage
+            rows.append(
+                {
+                    "batch_id": batch_id,
+                    "dataset": Path(dataset).stem,
+                    "scenario_id": result.scenario_id,
+                    "attempt": attempt,
+                    "model_name": usage.model_name if usage else model_name,
+                    "prompt_tokens": usage.prompt_tokens if usage else None,
+                    "completion_tokens": usage.completion_tokens if usage else None,
+                    "latency_ms": usage.latency_ms if usage else 0,
+                    "usage_source": usage.source.value if usage else "UNAVAILABLE",
+                    "transport_error": usage.transport_error if usage else None,
+                    "http_status": usage.http_status if usage else None,
+                    "parse_error": usage.parse_error if usage else None,
+                    "raw_content": usage.raw_content if usage else None,
+                    "request_sha256": usage.request_sha256 if usage else None,
+                    "request_chars": usage.request_chars if usage else None,
+                    "request_utf8_bytes": usage.request_utf8_bytes if usage else None,
+                }
+            )
+    return rows
 
 
 def _display_path(path: str) -> str:
@@ -352,6 +383,11 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="auto-reload the HTML page every N seconds while a batch is running (0 = off)",
     )
+    parser.add_argument(
+        "--no-persist",
+        action="store_true",
+        help="do not write these calls to agent.eval_calls",
+    )
     args = parser.parse_args(argv)
 
     if args.workers < 1:
@@ -424,6 +460,11 @@ def main(argv: list[str] | None = None) -> int:
 
     elapsed = asyncio.run(run_all())
     print_report(results, args.workers)
+
+    if not args.no_persist:
+        saved = persist(_persist_rows(results, settings.model_name, str(args.dataset)))
+        if saved:
+            print(f"persisted {saved} eval calls into agent.eval_calls")
 
     if args.out:
         markdown = render_markdown(

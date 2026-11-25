@@ -47,6 +47,7 @@ from app.agent.request_understanding import understand_request  # noqa: E402
 from app.config.settings import get_settings  # noqa: E402
 from app.llm.openai_compatible import OpenAICompatibleJsonClient  # noqa: E402
 from app.llm.usage import LlmUsage  # noqa: E402
+from persist import persist  # noqa: E402
 from report import build_cases_from_records, write_report  # noqa: E402
 
 TASKS_KEY = "eval:understanding:tasks"
@@ -54,6 +55,8 @@ PROCESSING_KEY = "eval:understanding:processing"
 RESULTS_KEY = "eval:understanding:results"
 #: When each in-flight task was taken. Keyed by the payload itself, which is unique per task.
 STARTED_KEY = "eval:understanding:started"
+#: Which batch a task belongs to, so results can be grouped after the fact.
+BATCH_KEY = "eval:understanding:batch"
 
 #: Move every task in ``processing`` whose claim is older than the timeout back to the queue.
 #:
@@ -138,6 +141,7 @@ def load_cases(dataset: Path) -> list[dict[str, Any]]:
 def enqueue(dataset: Path, repeat: int) -> int:
     client = redis_client()
     client.delete(TASKS_KEY, PROCESSING_KEY, RESULTS_KEY, STARTED_KEY)
+    client.set(BATCH_KEY, time.strftime("%Y%m%d-%H%M%S"))
     count = 0
     for case in load_cases(dataset):
         scenario = case.get("scenarioId") or case["request"][:24]
@@ -199,6 +203,30 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
     client.hset(RESULTS_KEY, task.task_id, json.dumps(record, ensure_ascii=False))
     client.lrem(PROCESSING_KEY, 1, payload)
     client.hdel(STARTED_KEY, payload)
+
+    usage = usage[0] if usage else None
+    persist(
+        [
+            {
+                "batch_id": client.get(BATCH_KEY) or "queue",
+                "dataset": "infra_understanding",
+                "scenario_id": task.scenario_id,
+                "attempt": task.attempt,
+                "model_name": usage.model_name if usage else model,
+                "prompt_tokens": usage.prompt_tokens if usage else None,
+                "completion_tokens": usage.completion_tokens if usage else None,
+                "latency_ms": usage.latency_ms if usage else 0,
+                "usage_source": usage.source.value if usage else "UNAVAILABLE",
+                "transport_error": usage.transport_error if usage else None,
+                "http_status": usage.http_status if usage else None,
+                "parse_error": usage.parse_error if usage else None,
+                "raw_content": usage.raw_content if usage else None,
+                "request_sha256": usage.request_sha256 if usage else None,
+                "request_chars": usage.request_chars if usage else None,
+                "request_utf8_bytes": usage.request_utf8_bytes if usage else None,
+            }
+        ]
+    )
     return True
 
 
