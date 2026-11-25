@@ -87,6 +87,9 @@ class LlmUsage:
     #: Status code of a non-2xx response. Kept as an integer so it can be grouped and compared; a
     #: code embedded in a string would need a regex to answer "how many 429s this hour".
     http_status: int | None = None
+    #: How many transport attempts this call cost. ``> 1`` means a retry happened, which is the
+    #: difference between "the provider was healthy" and "the provider failed once and we hid it".
+    attempts: int = 1
 
 
 def parse_llm_usage(

@@ -813,8 +813,10 @@ class PostgresRunStore(RunStore):
                     latency_ms, usage_source, raw_content, content_chars, content_truncated,
                     parse_error, provider_response_id, system_fingerprint,
                     request_sha256, request_chars, request_utf8_bytes,
-                    transport_error, http_status
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    transport_error, http_status, attempts
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                )
                 """,
                 (
                     run_id,
@@ -835,6 +837,7 @@ class PostgresRunStore(RunStore):
                     usage.request_utf8_bytes,
                     usage.transport_error,
                     usage.http_status,
+                    usage.attempts,
                 ),
             )
 

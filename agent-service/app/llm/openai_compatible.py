@@ -13,8 +13,10 @@ could not parse is exactly the case someone will need to explain later.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import random
 import time
 from collections.abc import Mapping
 from dataclasses import replace
@@ -50,6 +52,34 @@ _TIMEOUT_KINDS: dict[type[httpx.TimeoutException], str] = {
 #: which lives in the prefix. ``content_truncated`` marks the row so nobody later quotes a prefix as
 #: if it were the whole answer, and ``content_chars`` preserves the original size.
 MAX_RAW_CONTENT_CHARS = 2000
+
+#: Statuses worth another attempt. 429 is "slow down", 5xx is "the far side broke".
+_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+#: Failures with no response that are worth another attempt. A connect error can be a blip; a
+#: timeout on read means the provider was slow, not that the request was wrong.
+_RETRYABLE_TRANSPORT = frozenset(
+    {
+        "TIMEOUT",
+        "TIMEOUT_CONNECT",
+        "TIMEOUT_READ",
+        "TIMEOUT_WRITE",
+        "TIMEOUT_POOL",
+        "CONNECT_ERROR",
+        "TRANSPORT_ERROR",
+    }
+)
+
+
+def _is_retryable(transport_error: str, http_status: int | None) -> bool:
+    """Whether the same request could plausibly succeed unchanged.
+
+    Not retryable: 4xx (a malformed request or a bad key stays bad however many times we ask) and
+    anything we cannot name. The cost of a wrong retry is a doubled bill, so the default is no.
+    """
+    if http_status is not None:
+        return http_status in _RETRYABLE_STATUS
+    return transport_error in _RETRYABLE_TRANSPORT
 
 
 class ModelClientError(RuntimeError):
@@ -89,6 +119,8 @@ class OpenAICompatibleJsonClient:
         model_name: str,
         temperature: float = 0.0,
         timeout_seconds: float = 30.0,
+        max_attempts: int = 3,
+        retry_base_seconds: float = 0.5,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         normalized_base_url = base_url.strip().rstrip("/")
@@ -98,9 +130,15 @@ class OpenAICompatibleJsonClient:
             raise ModelConfigurationError("model name cannot be empty")
         if timeout_seconds <= 0:
             raise ModelConfigurationError("model timeout must be positive")
+        if max_attempts < 1:
+            raise ModelConfigurationError("max_attempts must be at least 1")
+        if retry_base_seconds < 0:
+            raise ModelConfigurationError("retry_base_seconds must not be negative")
 
         self._model_name = model_name.strip()
         self._temperature = temperature
+        self._max_attempts = max_attempts
+        self._retry_base_seconds = retry_base_seconds
         self._client = httpx.AsyncClient(
             base_url=f"{normalized_base_url}/",
             timeout=timeout_seconds,
@@ -154,24 +192,41 @@ class OpenAICompatibleJsonClient:
         ).encode("utf-8")
 
         started = time.perf_counter()
-        try:
-            response = await self._client.post(
-                "chat/completions",
-                content=request_body,
-                headers={"Content-Type": "application/json"},
-            )
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            transport_error, http_status = classify_transport_error(exc)
-            self._report(
-                on_usage,
-                payload={},
-                latency_ms=_elapsed_ms(started),
-                request_body=request_body,
-                transport_error=transport_error,
-                http_status=http_status,
-            )
-            raise ModelClientError(f"model request failed ({transport_error})") from exc
+        attempts = 0
+        while True:
+            attempts += 1
+            try:
+                response = await self._client.post(
+                    "chat/completions",
+                    content=request_body,
+                    headers={"Content-Type": "application/json"},
+                )
+                response.raise_for_status()
+                break
+            except httpx.HTTPError as exc:
+                transport_error, http_status = classify_transport_error(exc)
+                retryable = _is_retryable(transport_error, http_status)
+                if not retryable or attempts >= self._max_attempts:
+                    self._report(
+                        on_usage,
+                        payload={},
+                        latency_ms=_elapsed_ms(started),
+                        request_body=request_body,
+                        transport_error=transport_error,
+                        http_status=http_status,
+                        attempts=attempts,
+                    )
+                    raise ModelClientError(f"model request failed ({transport_error})") from exc
+                # Jitter, not a fixed delay: several workers backing off for the same duration
+                # collide again at the end of it.
+                # Exponential backoff with jitter: a fixed delay makes several workers that failed
+                # together retry together. S311 is about crypto randomness; this is load spreading.
+                delay = (
+                    self._retry_base_seconds
+                    * (2 ** (attempts - 1))
+                    * random.uniform(0.5, 1.5)  # noqa: S311
+                )
+                await asyncio.sleep(delay)
 
         latency_ms = _elapsed_ms(started)
         # Bound before the try: a response whose body is not JSON still has to be reported, and an
@@ -186,6 +241,7 @@ class OpenAICompatibleJsonClient:
                 payload=payload,
                 latency_ms=latency_ms,
                 request_body=request_body,
+                attempts=attempts,
                 parse_error="MISSING_CONTENT",
             )
             raise ModelResponseError("model response is missing message content") from exc
@@ -196,6 +252,7 @@ class OpenAICompatibleJsonClient:
                 payload=payload,
                 latency_ms=latency_ms,
                 request_body=request_body,
+                attempts=attempts,
                 parse_error="MISSING_CONTENT",
             )
             raise ModelResponseError("model message content must be a JSON string")
@@ -211,6 +268,7 @@ class OpenAICompatibleJsonClient:
                 payload=payload,
                 latency_ms=latency_ms,
                 request_body=request_body,
+                attempts=attempts,
                 content=content,
                 parse_error="NOT_JSON",
             )
@@ -222,6 +280,7 @@ class OpenAICompatibleJsonClient:
                 payload=payload,
                 latency_ms=latency_ms,
                 request_body=request_body,
+                attempts=attempts,
                 content=content,
                 parse_error="NOT_OBJECT",
             )
@@ -232,6 +291,7 @@ class OpenAICompatibleJsonClient:
             payload=payload,
             latency_ms=latency_ms,
             request_body=request_body,
+            attempts=attempts,
             content=content,
             parse_error=None,
         )
@@ -248,6 +308,7 @@ class OpenAICompatibleJsonClient:
         parse_error: str | None = None,
         transport_error: str | None = None,
         http_status: int | None = None,
+        attempts: int = 1,
     ) -> None:
         """Hand one measured call to the sink, or do nothing when metering is not configured.
 
@@ -292,6 +353,7 @@ class OpenAICompatibleJsonClient:
                 parse_error=parse_error,
                 transport_error=transport_error,
                 http_status=http_status,
+                attempts=attempts,
             )
         )
 

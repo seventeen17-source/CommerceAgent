@@ -224,6 +224,7 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
                 "request_sha256": usage.request_sha256 if usage else None,
                 "request_chars": usage.request_chars if usage else None,
                 "request_utf8_bytes": usage.request_utf8_bytes if usage else None,
+                "attempts": usage.attempts if usage else 1,
             }
         ]
     )

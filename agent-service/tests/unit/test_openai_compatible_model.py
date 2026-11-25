@@ -296,6 +296,105 @@ async def test_the_request_is_measured_so_encoding_damage_is_visible() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_rate_limit_is_retried_and_the_row_says_so() -> None:
+    """A retry that is not counted makes availability look better than it is."""
+    responses = [429, 200]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        status = responses.pop(0)
+        if status == 429:
+            return httpx.Response(429, json={"error": "rate limited"})
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp-1",
+                "choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        max_attempts=3,
+        retry_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = await client.complete_json(
+            system_prompt="s",
+            user_prompt="u",
+            on_usage=reported.append,
+        )
+
+    assert result == {"intent": "UNKNOWN"}
+    assert reported[0].attempts == 2
+    assert reported[0].http_status is None
+
+
+@pytest.mark.asyncio
+async def test_a_persistent_500_stops_after_the_budget() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(500, json={"error": "boom"})
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        max_attempts=2,
+        retry_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert calls == 2
+    assert reported[0].attempts == 2
+    assert reported[0].http_status == 500
+
+
+@pytest.mark.asyncio
+async def test_a_400_is_not_retried() -> None:
+    """A bad request stays bad; retrying it only doubles the bill."""
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(400, json={"error": "bad request"})
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        max_attempts=3,
+        retry_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert calls == 1
+    assert reported[0].attempts == 1
+    assert reported[0].http_status == 400
+
+
+@pytest.mark.asyncio
 async def test_a_transport_failure_is_reported_without_content() -> None:
     """A timeout may have been billed; the row must exist and must not invent an answer."""
 
