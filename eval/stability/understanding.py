@@ -48,6 +48,7 @@ if sys.version_info < (3, 12):
 #: Sibling module: the script directory is on sys.path when this file is run directly, which is the
 #: only supported way to run it (``python eval/stability/understanding.py``).
 from ratelimit import DEFAULT_REDIS_URL, TokenBucket
+from report import build_cases, write_report
 
 #: The app package lives under ``agent-service``; this file lives at the repository's ``eval/``.
 #: Bootstrapping sys.path keeps the runner runnable without installing the package, which is the
@@ -345,6 +346,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--max-retries", type=int, default=3, help="retries on 429/5xx (default 3)")
     parser.add_argument("--out", default="", help="write a JSON report to this path")
+    parser.add_argument(
+        "--refresh",
+        type=int,
+        default=0,
+        help="auto-reload the HTML page every N seconds while a batch is running (0 = off)",
+    )
     args = parser.parse_args(argv)
 
     if args.workers < 1:
@@ -430,7 +437,18 @@ def main(argv: list[str] | None = None) -> int:
         markdown_path = Path(args.out).with_suffix(".md")
         markdown_path.parent.mkdir(parents=True, exist_ok=True)
         markdown_path.write_text(markdown, encoding="utf-8")
+
+        page_path = Path(args.out).with_suffix(".html")
+        write_report(
+            page_path,
+            cases=build_cases(results),
+            model=settings.model_name,
+            dataset=_display_path(str(args.dataset)),
+            detail=f"{args.workers} workers · 每条 {args.repeat} 次 · 耗时 {elapsed:.1f}s",
+            refresh_seconds=args.refresh,
+        )
         print(f"report: {markdown_path}")
+        print(f"page:   {page_path}")
         payload = {
             "dataset": str(args.dataset),
             "model": settings.model_name,
