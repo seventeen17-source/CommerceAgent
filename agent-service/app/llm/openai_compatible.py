@@ -32,7 +32,17 @@ __all__ = [
     "ModelConfigurationError",
     "ModelResponseError",
     "OpenAICompatibleJsonClient",
+    "classify_transport_error",
 ]
+
+#: Timeout flavours. Kept apart because they mean different things: a connect timeout is a network
+#: or DNS problem, a read timeout is the provider being slow, a pool timeout is ourselves.
+_TIMEOUT_KINDS: dict[type[httpx.TimeoutException], str] = {
+    httpx.ConnectTimeout: "TIMEOUT_CONNECT",
+    httpx.ReadTimeout: "TIMEOUT_READ",
+    httpx.WriteTimeout: "TIMEOUT_WRITE",
+    httpx.PoolTimeout: "TIMEOUT_POOL",
+}
 
 #: How much of the model's answer is kept as evidence.
 #:
@@ -152,14 +162,16 @@ class OpenAICompatibleJsonClient:
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
+            transport_error, http_status = classify_transport_error(exc)
             self._report(
                 on_usage,
                 payload={},
                 latency_ms=_elapsed_ms(started),
                 request_body=request_body,
-                parse_error="MODEL_REQUEST_FAILED",
+                transport_error=transport_error,
+                http_status=http_status,
             )
-            raise ModelClientError("model request failed") from exc
+            raise ModelClientError(f"model request failed ({transport_error})") from exc
 
         latency_ms = _elapsed_ms(started)
         # Bound before the try: a response whose body is not JSON still has to be reported, and an
@@ -234,6 +246,8 @@ class OpenAICompatibleJsonClient:
         request_body: bytes | None = None,
         content: str | None = None,
         parse_error: str | None = None,
+        transport_error: str | None = None,
+        http_status: int | None = None,
     ) -> None:
         """Hand one measured call to the sink, or do nothing when metering is not configured.
 
@@ -272,7 +286,34 @@ class OpenAICompatibleJsonClient:
                 content_chars=len(content),
                 content_truncated=len(content) > MAX_RAW_CONTENT_CHARS,
             )
-        sink(replace(usage, parse_error=parse_error))
+        sink(
+            replace(
+                usage,
+                parse_error=parse_error,
+                transport_error=transport_error,
+                http_status=http_status,
+            )
+        )
+
+
+def classify_transport_error(exc: httpx.HTTPError) -> tuple[str, int | None]:
+    """Name the failure instead of collapsing it into "request failed".
+
+    A status error is the only case where a response exists, so it is the only case with a code
+    worth storing. Everything else never got an answer, and the distinction between "the network
+    never connected" and "the provider stopped answering" is the difference between fixing our side
+    and retrying.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP_{exc.response.status_code}", exc.response.status_code
+    for kind, label in _TIMEOUT_KINDS.items():
+        if isinstance(exc, kind):
+            return label, None
+    if isinstance(exc, httpx.TimeoutException):
+        return "TIMEOUT", None
+    if isinstance(exc, httpx.ConnectError):
+        return "CONNECT_ERROR", None
+    return "TRANSPORT_ERROR", None
 
 
 def _elapsed_ms(started: float) -> int:

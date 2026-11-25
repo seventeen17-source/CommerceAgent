@@ -319,4 +319,53 @@ async def test_a_transport_failure_is_reported_without_content() -> None:
     assert len(reported) == 1
     assert reported[0].source is LlmUsageSource.UNAVAILABLE
     assert reported[0].raw_content is None
-    assert reported[0].parse_error == "MODEL_REQUEST_FAILED"
+    assert reported[0].transport_error == "TIMEOUT_CONNECT"
+
+
+@pytest.mark.asyncio
+async def test_a_429_is_recorded_with_its_status_code() -> None:
+    """A status code is an aggregate-able fact; the string 'request failed' is not."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": "rate limited"})
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert reported[0].transport_error == "HTTP_429"
+    assert reported[0].http_status == 429
+    assert reported[0].parse_error is None
+
+
+@pytest.mark.asyncio
+async def test_a_connection_failure_names_the_network_rather_than_the_provider() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("name resolution failed")
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(ModelClientError):
+            await client.complete_json(
+                system_prompt="s",
+                user_prompt="u",
+                on_usage=reported.append,
+            )
+
+    assert reported[0].transport_error == "CONNECT_ERROR"
+    assert reported[0].http_status is None

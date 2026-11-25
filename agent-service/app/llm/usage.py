@@ -80,6 +80,13 @@ class LlmUsage:
     request_sha256: str | None = None
     request_chars: int | None = None
     request_utf8_bytes: int | None = None
+    #: Why no usable response arrived (``TIMEOUT_READ`` / ``CONNECT_ERROR`` / ...). Mutually
+    #: exclusive with ``parse_error``: one says "we never got a body", the other says "the body was
+    #: not JSON".
+    transport_error: str | None = None
+    #: Status code of a non-2xx response. Kept as an integer so it can be grouped and compared; a
+    #: code embedded in a string would need a regex to answer "how many 429s this hour".
+    http_status: int | None = None
 
 
 def parse_llm_usage(

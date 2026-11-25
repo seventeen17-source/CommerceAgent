@@ -186,6 +186,47 @@ def test_a_tool_with_too_few_calls_refuses_to_publish_a_p99(
         store.delete_run(state.run_id)
 
 
+def test_a_transport_failure_is_persisted_with_its_status_code(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """The row has to say *why* there is no answer.
+
+    Otherwise the next 15-second outlier is a mystery again.
+    """
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    try:
+        create_run(store, state)
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=LlmUsage(
+                model_name="deepseek-flash",
+                latency_ms=15591,
+                source=LlmUsageSource.UNAVAILABLE,
+                transport_error="HTTP_429",
+                http_status=429,
+            ),
+        )
+
+        with connection_factory() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT transport_error, http_status, parse_error, prompt_tokens"
+                    " FROM agent.llm_calls WHERE run_id = %s",
+                    (state.run_id,),
+                )
+                row = cursor.fetchone()
+
+        assert row["transport_error"] == "HTTP_429"
+        assert row["http_status"] == 429
+        # Mutually exclusive with parse_error: nothing was read, so nothing failed to parse.
+        assert row["parse_error"] is None
+        assert row["prompt_tokens"] is None
+    finally:
+        store.delete_run(state.run_id)
+
+
 def test_purpose_health_reports_unknown_usage_as_a_count_not_a_zero(
     connection_factory: ConnectionFactory,
 ) -> None:
