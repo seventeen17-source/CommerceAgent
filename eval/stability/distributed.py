@@ -47,6 +47,7 @@ from app.agent.request_understanding import understand_request  # noqa: E402
 from app.config.settings import get_settings  # noqa: E402
 from app.llm.openai_compatible import OpenAICompatibleJsonClient  # noqa: E402
 from app.llm.usage import LlmUsage  # noqa: E402
+from report import build_cases_from_records, write_report  # noqa: E402
 
 TASKS_KEY = "eval:understanding:tasks"
 PROCESSING_KEY = "eval:understanding:processing"
@@ -249,7 +250,7 @@ def run_worker(limit: int) -> None:
     print(f"worker {os.getpid()} exit after {handled} tasks")
 
 
-def collect(expect: int, *, reclaim_after: int) -> int:
+def collect(expect: int, *, reclaim_after: int, out: Path | None, refresh: int) -> int:
     """Wait for results, reclaim abandoned tasks, then report."""
     client = redis_client()
     deadline = time.time() + 600
@@ -270,6 +271,19 @@ def collect(expect: int, *, reclaim_after: int) -> int:
         print("INCOMPLETE: some tasks never produced a result", file=sys.stderr)
 
     _print_summary(records)
+    if out is not None and records:
+        settings = get_settings()
+        write_report(
+            out,
+            cases=build_cases_from_records(records),
+            model=settings.model_name,
+            dataset=_REPO_ROOT.joinpath("eval", "datasets", "dev", "infra_understanding.yaml")
+            .relative_to(_REPO_ROOT)
+            .as_posix(),
+            detail=f"队列模式 · {len(records)} 次调用",
+            refresh_seconds=refresh,
+        )
+        print(f"page:   {out}")
     return 0 if len(records) >= expect else 1
 
 
@@ -350,6 +364,18 @@ def main(argv: list[str] | None = None) -> int:
         help="only reclaim tasks idle longer than this (0 = everything in flight)",
     )
 
+    collect_parser.add_argument(
+        "--out",
+        default=str(_REPO_ROOT / "eval" / "reports" / "queue-latest.html"),
+        help="write the HTML page here ('' disables it)",
+    )
+    collect_parser.add_argument(
+        "--refresh",
+        type=int,
+        default=0,
+        help="auto-reload the page every N seconds (0 = off)",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "enqueue":
         enqueue(Path(args.dataset), args.repeat)
@@ -359,7 +385,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "reclaim":
         return reclaim(args.after)
-    return collect(args.expect, reclaim_after=args.reclaim_after)
+    return collect(
+        args.expect,
+        reclaim_after=args.reclaim_after,
+        out=Path(args.out) if args.out else None,
+        refresh=args.refresh,
+    )
 
 
 if __name__ == "__main__":

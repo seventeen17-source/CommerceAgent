@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-__all__ = ["build_cases", "write_report"]
+__all__ = ["build_cases", "build_cases_from_records", "write_report"]
 
 _STYLE = """
 :root { --ink:#1f2328; --muted:#656d76; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; }
@@ -51,6 +51,31 @@ pre { background:var(--bg); padding:10px; border-radius:6px; overflow:auto; font
 _AUTO_REFRESH = '<meta http-equiv="refresh" content="{seconds}">'
 
 
+def _case_dict(
+    *,
+    scenario_id: str,
+    request: str,
+    expect: dict[str, Any],
+    passed: int,
+    total: int,
+    latencies: list[int],
+    failures: list[dict[str, Any]],
+) -> dict[str, Any]:
+    ordered = sorted(latencies)
+    return {
+        "scenarioId": scenario_id,
+        "request": request,
+        "expect": expect,
+        "passed": passed,
+        "total": total,
+        "rate": (passed / total) if total else 0.0,
+        "p50": _percentile(ordered, 0.50),
+        "p95": _percentile(ordered, 0.95),
+        "max": ordered[-1] if ordered else 0,
+        "failures": failures,
+    }
+
+
 def build_cases(results: list[Any]) -> list[dict[str, Any]]:
     """Normalise the runner's ``CaseResult`` objects into a report-friendly shape.
 
@@ -59,7 +84,6 @@ def build_cases(results: list[Any]) -> list[dict[str, Any]]:
     """
     cases: list[dict[str, Any]] = []
     for result in results:
-        latencies = sorted(result.latencies())
         failures = [
             {
                 "output": observation.output,
@@ -69,18 +93,56 @@ def build_cases(results: list[Any]) -> list[dict[str, Any]]:
             for observation in result.failures()
         ]
         cases.append(
+            _case_dict(
+                scenario_id=result.scenario_id,
+                request=result.request,
+                expect=result.expect,
+                passed=result.passed,
+                total=result.total,
+                latencies=result.latencies(),
+                failures=failures,
+            )
+        )
+    return cases
+
+
+def build_cases_from_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Same shape, built from the queue workers' result records.
+
+    The queue stores one record per attempt, so grouping and counting happen here - which is exactly
+    why both runners must feed the same renderer: the counting has to be defined once.
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for record in records:
+        grouped.setdefault(record["scenarioId"], []).append(record)
+
+    cases: list[dict[str, Any]] = []
+    for scenario_id, items in sorted(grouped.items()):
+        first = items[0]
+        failures = [
             {
-                "scenarioId": result.scenario_id,
-                "request": result.request,
-                "expect": result.expect,
-                "passed": result.passed,
-                "total": result.total,
-                "rate": result.rate,
-                "p50": _percentile(latencies, 0.50),
-                "p95": _percentile(latencies, 0.95),
-                "max": latencies[-1] if latencies else 0,
-                "failures": failures,
+                "output": item["output"],
+                "error": item["error"],
+                "raw": (item.get("usage") or {}).get("raw"),
             }
+            for item in items
+            if not item["passed"]
+        ]
+        latencies = [
+            item["usage"]["latencyMs"]
+            for item in items
+            if item.get("usage") and item["usage"].get("latencyMs") is not None
+        ]
+        cases.append(
+            _case_dict(
+                scenario_id=scenario_id,
+                request=first["request"],
+                expect=first["expect"],
+                passed=sum(1 for item in items if item["passed"]),
+                total=len(items),
+                latencies=latencies,
+                failures=failures,
+            )
         )
     return cases
 
