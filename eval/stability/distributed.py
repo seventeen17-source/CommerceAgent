@@ -51,6 +51,33 @@ from app.llm.usage import LlmUsage  # noqa: E402
 TASKS_KEY = "eval:understanding:tasks"
 PROCESSING_KEY = "eval:understanding:processing"
 RESULTS_KEY = "eval:understanding:results"
+#: When each in-flight task was taken. Keyed by the payload itself, which is unique per task.
+STARTED_KEY = "eval:understanding:started"
+
+#: Move every task in ``processing`` whose claim is older than the timeout back to the queue.
+#:
+#: One Lua call rather than a loop of LREM/LPUSH, because a reclaim that is not atomic can move a
+#: task that a worker has just finished - and then the task runs twice for no reason. A task with no
+#: recorded start time counts as stale: the only way that happens is a worker dying between the move
+#: and the timestamp, which is exactly the case this exists for.
+_RECLAIM_LUA = """
+local processing = KEYS[1]
+local started = KEYS[2]
+local tasks = KEYS[3]
+local now = tonumber(ARGV[1])
+local timeout = tonumber(ARGV[2])
+local moved = 0
+for _, payload in ipairs(redis.call('LRANGE', processing, 0, -1)) do
+    local claimed = redis.call('HGET', started, payload)
+    if (not claimed) or (now - tonumber(claimed) > timeout) then
+        redis.call('LREM', processing, 1, payload)
+        redis.call('LPUSH', tasks, payload)
+        redis.call('HDEL', started, payload)
+        moved = moved + 1
+    end
+end
+return moved
+"""
 DEFAULT_DATASET = _REPO_ROOT / "eval" / "datasets" / "dev" / "infra_understanding.yaml"
 
 
@@ -109,7 +136,7 @@ def load_cases(dataset: Path) -> list[dict[str, Any]]:
 
 def enqueue(dataset: Path, repeat: int) -> int:
     client = redis_client()
-    client.delete(TASKS_KEY, PROCESSING_KEY, RESULTS_KEY)
+    client.delete(TASKS_KEY, PROCESSING_KEY, RESULTS_KEY, STARTED_KEY)
     count = 0
     for case in load_cases(dataset):
         scenario = case.get("scenarioId") or case["request"][:24]
@@ -140,6 +167,9 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
     payload = client.brpoplpush(TASKS_KEY, PROCESSING_KEY, timeout=2)
     if payload is None:
         return False
+    # Stamped immediately after the move. The window between the two is the only window in which a
+    # crash leaves a task without a claim time - and reclaim treats that as stale on purpose.
+    client.hset(STARTED_KEY, payload, int(time.time()))
 
     task = Task.from_payload(payload)
     started = time.perf_counter()
@@ -167,6 +197,7 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
     # Idempotent by task id: a re-delivered task overwrites its own result instead of adding one.
     client.hset(RESULTS_KEY, task.task_id, json.dumps(record, ensure_ascii=False))
     client.lrem(PROCESSING_KEY, 1, payload)
+    client.hdel(STARTED_KEY, payload)
     return True
 
 
@@ -218,23 +249,18 @@ def run_worker(limit: int) -> None:
     print(f"worker {os.getpid()} exit after {handled} tasks")
 
 
-def collect(expect: int, *, requeue: bool) -> int:
-    """Wait for results, re-queue anything stranded in ``processing``, then report."""
+def collect(expect: int, *, reclaim_after: int) -> int:
+    """Wait for results, reclaim abandoned tasks, then report."""
     client = redis_client()
     deadline = time.time() + 600
     while time.time() < deadline:
         done = client.hlen(RESULTS_KEY)
         if done >= expect:
             break
-        stranded = client.llen(PROCESSING_KEY)
-        if stranded and client.llen(TASKS_KEY) == 0 and requeue:
-            for _ in range(stranded):
-                payload = client.lindex(PROCESSING_KEY, 0)
-                if payload is None:
-                    break
-                client.lrem(PROCESSING_KEY, 1, payload)
-                client.lpush(TASKS_KEY, payload)
-                print(f"re-queued a stranded task: {Task.from_payload(payload).task_id}")
+        if reclaim_after > 0 and client.llen(PROCESSING_KEY) and client.llen(TASKS_KEY) == 0:
+            moved = _reclaim(client, reclaim_after)
+            if moved:
+                print(f"reclaimed {moved} abandoned task(s) after {reclaim_after}s")
         time.sleep(0.5)
 
     records = [json.loads(value) for value in client.hvals(RESULTS_KEY)]
@@ -271,23 +297,26 @@ def _print_summary(records: list[dict[str, Any]]) -> None:
         print(f"  {scenario:36} {ok}/{len(items)}")
 
 
-def requeue() -> int:
-    """Move every task stranded in ``processing`` back to the queue.
+def _reclaim(client: Any, after_seconds: int) -> int:
+    """Return tasks that have been in flight longer than ``after_seconds``."""
+    script = client.register_script(_RECLAIM_LUA)
+    moved = script(
+        keys=[PROCESSING_KEY, STARTED_KEY, TASKS_KEY],
+        args=[int(time.time()), after_seconds],
+    )
+    return int(moved)
 
-    This is the recovery half of the reliable-queue pattern: a worker that died mid-task leaves its
-    entry in ``processing``, and that entry is the only record that the task was ever taken.
+
+def reclaim(after_seconds: int) -> int:
+    """Command-line form: report what was recovered.
+
+    ``after_seconds=0`` means "everything currently in flight", which is what the old manual
+    ``requeue`` did - safe after a batch, wrong during one: it would yank tasks that are merely slow
+    and they would run twice.
     """
     client = redis_client()
-    moved = 0
-    while True:
-        payload = client.lindex(PROCESSING_KEY, 0)
-        if payload is None:
-            break
-        client.lrem(PROCESSING_KEY, 1, payload)
-        client.lpush(TASKS_KEY, payload)
-        moved += 1
-        print(f"re-queued {Task.from_payload(payload).task_id}")
-    print(f"re-queued {moved} tasks")
+    moved = _reclaim(client, after_seconds)
+    print(f"reclaimed {moved} task(s) idle for more than {after_seconds}s")
     return 0
 
 
@@ -307,12 +336,19 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser = sub.add_parser("collect", help="wait for results and print a summary")
     collect_parser.add_argument("--expect", type=int, required=True)
     collect_parser.add_argument(
-        "--no-requeue",
-        action="store_true",
-        help="do not re-queue tasks stranded in the processing list",
+        "--reclaim-after",
+        type=int,
+        default=0,
+        help="seconds before an in-flight task counts as abandoned (0 = never reclaim)",
     )
 
-    sub.add_parser("requeue", help="move stranded tasks back to the queue")
+    reclaim_parser = sub.add_parser("reclaim", help="move abandoned tasks back to the queue")
+    reclaim_parser.add_argument(
+        "--after",
+        type=int,
+        default=0,
+        help="only reclaim tasks idle longer than this (0 = everything in flight)",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "enqueue":
@@ -321,9 +357,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "worker":
         run_worker(args.limit)
         return 0
-    if args.command == "requeue":
-        return requeue()
-    return collect(args.expect, requeue=not args.no_requeue)
+    if args.command == "reclaim":
+        return reclaim(args.after)
+    return collect(args.expect, reclaim_after=args.reclaim_after)
 
 
 if __name__ == "__main__":
