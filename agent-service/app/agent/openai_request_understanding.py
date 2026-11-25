@@ -24,6 +24,11 @@ Rules:
 - A product hint is a clue too: it may only narrow which orders are *asked about*, never select one,
   and it must never be invented -- a request that names no product gets null.
 - If the request is not a refund request, use UNKNOWN.
+- Asking how a process works is not a request for the action. A question about procedure or policy
+  ("怎么申请退货？流程是什么") is UNKNOWN; an explicit request to act ("帮我退掉这个订单") is
+  REFUND_REQUEST.
+  - "怎么申请退货？流程是什么" -> intent UNKNOWN
+  - "我要退货，帮我退掉 order-001" -> intent REFUND_REQUEST
 """
 
 
