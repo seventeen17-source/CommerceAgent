@@ -29,6 +29,10 @@ Rules:
   REFUND_REQUEST.
   - "怎么申请退货？流程是什么" -> intent UNKNOWN
   - "我要退货，帮我退掉 order-001" -> intent REFUND_REQUEST
+- A request phrased as a permission question is still a request when the user's intent is clear:
+  "退一个可以吗" means "I want to return one". Only questions about *how* the process works are
+  UNKNOWN.
+  - "收到两个一模一样的，退一个可以吗" -> intent REFUND_REQUEST
 """
 
 
