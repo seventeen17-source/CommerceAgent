@@ -13,6 +13,7 @@ could not parse is exactly the case someone will need to explain later.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections.abc import Mapping
@@ -126,19 +127,28 @@ class OpenAICompatibleJsonClient:
         on the provider's side and there is no response to read ``usage`` from; recording nothing
         would assert "this call was free", which is not something we can prove.
         """
+        # The body is built explicitly so the exact bytes can be hashed and measured. Posting with
+        # ``json=`` would have httpx serialise a second time, and then the hash would describe a
+        # different byte string than the one that left the process.
+        request_body = json.dumps(
+            {
+                "model": self._model_name,
+                "temperature": self._temperature,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+
         started = time.perf_counter()
         try:
             response = await self._client.post(
                 "chat/completions",
-                json={
-                    "model": self._model_name,
-                    "temperature": self._temperature,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                },
+                content=request_body,
+                headers={"Content-Type": "application/json"},
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
@@ -146,6 +156,7 @@ class OpenAICompatibleJsonClient:
                 on_usage,
                 payload={},
                 latency_ms=_elapsed_ms(started),
+                request_body=request_body,
                 parse_error="MODEL_REQUEST_FAILED",
             )
             raise ModelClientError("model request failed") from exc
@@ -162,6 +173,7 @@ class OpenAICompatibleJsonClient:
                 on_usage,
                 payload=payload,
                 latency_ms=latency_ms,
+                request_body=request_body,
                 parse_error="MISSING_CONTENT",
             )
             raise ModelResponseError("model response is missing message content") from exc
@@ -171,6 +183,7 @@ class OpenAICompatibleJsonClient:
                 on_usage,
                 payload=payload,
                 latency_ms=latency_ms,
+                request_body=request_body,
                 parse_error="MISSING_CONTENT",
             )
             raise ModelResponseError("model message content must be a JSON string")
@@ -185,6 +198,7 @@ class OpenAICompatibleJsonClient:
                 on_usage,
                 payload=payload,
                 latency_ms=latency_ms,
+                request_body=request_body,
                 content=content,
                 parse_error="NOT_JSON",
             )
@@ -195,6 +209,7 @@ class OpenAICompatibleJsonClient:
                 on_usage,
                 payload=payload,
                 latency_ms=latency_ms,
+                request_body=request_body,
                 content=content,
                 parse_error="NOT_OBJECT",
             )
@@ -204,6 +219,7 @@ class OpenAICompatibleJsonClient:
             on_usage,
             payload=payload,
             latency_ms=latency_ms,
+            request_body=request_body,
             content=content,
             parse_error=None,
         )
@@ -215,6 +231,7 @@ class OpenAICompatibleJsonClient:
         *,
         payload: object,
         latency_ms: int,
+        request_body: bytes | None = None,
         content: str | None = None,
         parse_error: str | None = None,
     ) -> None:
@@ -231,6 +248,13 @@ class OpenAICompatibleJsonClient:
             model_name=self._model_name,
             latency_ms=latency_ms,
         )
+        if request_body is not None:
+            usage = replace(
+                usage,
+                request_sha256=hashlib.sha256(request_body).hexdigest(),
+                request_chars=len(request_body.decode("utf-8", errors="replace")),
+                request_utf8_bytes=len(request_body),
+            )
         if isinstance(payload, Mapping):
             # Provider-reported identity, kept only when it really is a string: an invented id would
             # be worse than a missing one, because it could be reconciled against and be wrong.

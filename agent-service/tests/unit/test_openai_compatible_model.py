@@ -259,6 +259,43 @@ async def test_a_long_answer_is_kept_as_a_marked_prefix() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_request_is_measured_so_encoding_damage_is_visible() -> None:
+    """A mangled body keeps its character count but loses bytes: that gap is the detector."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp-abc",
+                "choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await client.complete_json(
+            system_prompt="s",
+            user_prompt="我要退款",
+            on_usage=reported.append,
+        )
+
+    usage = reported[0]
+    assert usage.request_sha256 is not None
+    assert len(usage.request_sha256) == 64
+    assert usage.request_chars is not None
+    assert usage.request_utf8_bytes is not None
+    # Four CJK characters cost three bytes each, so the byte count must exceed the char count.
+    # Sending through a codepage that replaces them with '?' would make the two numbers equal.
+    assert usage.request_utf8_bytes - usage.request_chars >= 8
+
+
+@pytest.mark.asyncio
 async def test_a_transport_failure_is_reported_without_content() -> None:
     """A timeout may have been billed; the row must exist and must not invent an answer."""
 

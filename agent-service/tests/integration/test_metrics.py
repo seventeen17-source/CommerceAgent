@@ -224,6 +224,9 @@ def _answer() -> LlmUsage:
         content_chars=len(text),
         provider_response_id="resp-abc",
         system_fingerprint="fp-123",
+        request_sha256="a" * 64,
+        request_chars=120,
+        request_utf8_bytes=300,
     )
 
 
@@ -245,7 +248,8 @@ def test_the_model_answer_is_stored_next_to_its_cost(
             with connection.cursor() as cursor:
                 cursor.execute(
                     "SELECT raw_content, content_chars, parse_error, provider_response_id,"
-                    " system_fingerprint FROM agent.llm_calls WHERE run_id = %s",
+                    " system_fingerprint, request_sha256, request_chars, request_utf8_bytes"
+                    " FROM agent.llm_calls WHERE run_id = %s",
                     (state.run_id,),
                 )
                 row = cursor.fetchone()
@@ -256,6 +260,10 @@ def test_the_model_answer_is_stored_next_to_its_cost(
         # The identity fields are what make two calls distinguishable behind one alias.
         assert row["provider_response_id"] == "resp-abc"
         assert row["system_fingerprint"] == "fp-123"
+        # The request side is what makes a bad answer attributable to the model or to us.
+        assert row["request_sha256"] == "a" * 64
+        assert row["request_chars"] == 120
+        assert row["request_utf8_bytes"] == 300
     finally:
         store.delete_run(state.run_id)
 

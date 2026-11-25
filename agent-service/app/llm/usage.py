@@ -75,6 +75,11 @@ class LlmUsage:
     #: This is the only field that can answer "did the alias start serving a different model
     #: between these two failures" - the model name cannot, because the version is not addressable.
     system_fingerprint: str | None = None
+    #: What we actually sent. Paired with ``raw_content`` so a bad answer can be attributed to the
+    #: model or to our own request, instead of guessed.
+    request_sha256: str | None = None
+    request_chars: int | None = None
+    request_utf8_bytes: int | None = None
 
 
 def parse_llm_usage(
