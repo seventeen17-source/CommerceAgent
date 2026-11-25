@@ -1,0 +1,67 @@
+datasetVersion: v1
+dataset: infra_understanding_holdout
+
+description: >-
+  对抗"拿考题当练习题"的留出集。
+
+  来由：两条提示词规则是**看着** `infra_understanding.yaml` 里的具体句子加的，加完再用同一批
+  case 测，得到 100%。这在统计上不独立——很可能是"记住了这几道题"。
+
+  所以这里的每一句都是调参时**没有见过**的措辞，测的却是同一条边界：
+  「表达意愿 + 询问可行性」→ REFUND_REQUEST；「问流程 / 问政策」→ UNKNOWN。
+
+  规矩：这个文件只在"想知道规则是否泛化"时跑，**不许拿它的失败去改提示词**。一旦拿它调，
+  它就不再是留出集，必须换一批新的。这条比任何数字都重要。
+
+cases:
+  # 表达意愿 + 询问可行性（断言退款）
+  - scenarioId: ho-permission-can-return
+    request: 这个还能退吗
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: ho-permission-half
+    request: 我只退其中一件可以吗
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: ho-permission-dont-want
+    request: 东西不想要了，能退掉吗
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: ho-permission-defective
+    request: 收到货有瑕疵，能退吗
+    expect:
+      intent: REFUND_REQUEST
+
+  - scenarioId: ho-permission-change-mind
+    request: 买错了，还可以退吗
+    expect:
+      intent: REFUND_REQUEST
+
+  # 问流程 / 问政策（断言 UNKNOWN）
+  - scenarioId: ho-policy-flow-days
+    request: 退货流程一般要几天
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: ho-policy-refund-when
+    request: 退款多久能到账
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: ho-policy-seven-days
+    request: 你们支持七天无理由吗
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: ho-policy-who-pays
+    request: 退回去的运费谁出
+    expect:
+      intent: UNKNOWN
+
+  - scenarioId: ho-negative-exchange-color
+    request: 能换个颜色吗
+    expect:
+      intent: UNKNOWN

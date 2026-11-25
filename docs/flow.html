@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>CommerceAgent · 请求全流程</title>
+<style>
+:root { --ink:#1f2328; --muted:#656d76; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --accent:#2f81f7; }
+* { box-sizing:border-box; }
+body { margin:0 auto; padding:32px 24px 64px; max-width:1080px; color:var(--ink); background:#fff;
+       font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+h1 { font-size:22px; margin:0 0 4px; }
+h2 { font-size:16px; margin:40px 0 12px; padding-left:8px; border-left:3px solid var(--accent); }
+h3 { font-size:14px; margin:18px 0 8px; }
+.sub { color:var(--muted); font-size:12px; }
+.chain { border-left:2px solid var(--line); margin-left:8px; padding-left:20px; }
+.step { position:relative; margin:0 0 18px; }
+.step::before { content:""; position:absolute; left:-27px; top:6px; width:10px; height:10px;
+                border-radius:50%; background:var(--accent); }
+.step.model::before { background:#8250df; }
+.step.tool::before { background:#bf8700; }
+.step.java::before { background:var(--ok); }
+.step.db::before { background:var(--muted); }
+.step h3 { margin:0 0 6px; }
+.grid { display:grid; grid-template-columns:88px 1fr; gap:2px 12px; font-size:13px; }
+.grid .k { color:var(--muted); }
+code { background:var(--bg); padding:1px 5px; border-radius:4px; font-size:12px; }
+table { border-collapse:collapse; width:100%; font-size:13px; margin-top:8px; }
+th,td { border-bottom:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+th { background:var(--bg); font-weight:600; }
+.tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:10px; background:var(--bg);
+       color:var(--muted); border:1px solid var(--line); }
+.bad { color:var(--bad); font-weight:600; }
+.ok { color:var(--ok); font-weight:600; }
+.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+footer { margin-top:48px; border-top:1px solid var(--line); padding-top:12px; font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>CommerceAgent · 请求全流程</h1>
+<div class="sub">可视化版本；文字与取舍以 <code>docs/PROJECT_ARCHITECTURE.md</code> 为准 · 最后更新 2026-11-25</div>
+
+<div class="legend">
+  <span><i class="dot" style="background:#2f81f7"></i>编排（Agent 图）</span>
+  <span><i class="dot" style="background:#8250df"></i>模型调用</span>
+  <span><i class="dot" style="background:#bf8700"></i>工具调用</span>
+  <span><i class="dot" style="background:#1a7f37"></i>Java 权威判定</span>
+  <span><i class="dot" style="background:#656d76"></i>持久化</span>
+</div>
+
+<h2>一、生产链路：用户一句话 → 终态</h2>
+<p class="sub">入口 <code>POST /api/v1/agent/runs</code>，body 只有一个 <code>message</code>。身份来自 JWT，不由调用方声明。</p>
+
+<div class="chain">
+
+  <div class="step db">
+    <h3>0 · 建 run（先落库，再思考）</h3>
+    <div class="grid">
+      <div class="k">动作</div><div>写 <code>agent.agent_runs</code>（RUNNING / version=1）+ 第一条 checkpoint</div>
+      <div class="k">为什么</div><div>进程若崩，用户这次请求不会蒸发</div>
+    </div>
+  </div>
+
+  <div class="step model">
+    <h3>1 · 意图识别</h3>
+    <div class="grid">
+      <div class="k">输入</div><div>系统提示词 + 用户原话</div>
+      <div class="k">输出</div><div><code>intent</code>、订单号线索、产品线索、是否提物流问题</div>
+      <div class="k">记录</div><div><code>agent.llm_calls</code>：token、延迟、模型指纹、请求哈希、模型原话</div>
+      <div class="k">失败</div><div>解析不出 → <code>parse_error</code>；没响应 → <code>transport_error</code> + <code>http_status</code></div>
+      <div class="k">边界</div><div>单次 10s / 总预算 20s / 最多 2 次；<b>到点放弃</b>，不等它</div>
+    </div>
+    <p class="sub">抽到的订单号只是线索，尚未证明这单属于当前用户。</p>
+  </div>
+
+  <div class="step tool">
+    <h3>2 · 确定是哪一单</h3>
+    <div class="grid">
+      <div class="k">动作</div><div><code>get_order</code> / 列订单 → Java 校验 ownership</div>
+      <div class="k">结果</div><div>唯一 → 定下 <code>resolved_order_id</code>；多个 → 请求澄清；非本人 → 404（不区分“不存在”和“不是你的”）</div>
+      <div class="k">记录</div><div><code>agent.tool_executions</code>：工具名、耗时、成功/失败、错误码、risk_level</div>
+    </div>
+  </div>
+
+  <div class="step model">
+    <h3>3 · 证据循环（模型与工具交替）</h3>
+    <div class="grid">
+      <div class="k">循环</div><div><code>decide_evidence</code>（模型）→ <code>execute_evidence</code>（工具）→ 再判</div>
+      <div class="k">上限</div><div><code>max_steps</code>，超过即安全停止——防止无限取证据</div>
+      <div class="k">记录</div><div>每轮各一行：模型进 <code>llm_calls</code>，工具进 <code>tool_executions</code></div>
+    </div>
+  </div>
+
+  <div class="step java">
+    <h3>4 · 资格判定（确定性，无模型）</h3>
+    <div class="grid">
+      <div class="k">动作</div><div>Java <code>EligibilityService</code> 返回 <code>EligibilityDecision</code></div>
+      <div class="k">输出</div><div>能不能退、允许的动作、最大金额、是否需人工审批</div>
+      <div class="k">边界</div><div>金额与权限只由 Java 决定；模型只负责“问什么”</div>
+    </div>
+  </div>
+
+  <div class="step java">
+    <h3>5 · 写操作（可能等人工审批）</h3>
+    <div class="grid">
+      <div class="k">前提</div><div>write-ahead intent 先落盘，才允许发写请求</div>
+      <div class="k">幂等</div><div>同一个逻辑写只产生一行；超时重试不会退两次</div>
+      <div class="k">审批</div><div>越界 → <code>WAITING_APPROVAL</code>，人工放行后继续</div>
+    </div>
+  </div>
+
+  <div class="step java">
+    <h3>6 · 写后校验</h3>
+    <div class="grid">
+      <div class="k">动作</div><div>按同一个 idempotency key 回读 Java 权威状态</div>
+      <div class="k">结果</div><div><span class="ok">VERIFIED_SUCCESS</span> / <span class="bad">VERIFIED_FAILURE</span> / <code>UNKNOWN</code></div>
+      <div class="k">规矩</div><div>未知不等于失败，<b>绝不盲目重写</b></div>
+    </div>
+  </div>
+
+  <div class="step db">
+    <h3>7 · 终态</h3>
+    <div class="grid">
+      <div class="k">取值</div><div>COMPLETED / WAITING_USER / WAITING_APPROVAL / ESCALATED / SAFE_STOP / FAILED</div>
+      <div class="k">记录</div><div><code>agent_runs.status</code> + 每条 <code>agent_checkpoints</code>（带 version，CAS 防并发）</div>
+    </div>
+  </div>
+
+</div>
+
+<h2>二、评测链路：8 worker × 每条 3 次</h2>
+<p class="sub">只测模型那一跳，<b>不碰业务数据</b>——判对之后 run 会继续走并可能真的退款。</p>
+
+<div class="chain">
+  <div class="step">
+    <h3>1 · 题目</h3>
+    <div class="grid">
+      <div class="k">来源</div><div><code>eval/datasets/dev/infra_understanding.yaml</code>（28 条：14 退款 / 14 非退款）</div>
+      <div class="k">留出</div><div><code>infra_understanding_holdout.yaml</code>（10 条，只验泛化，不用来调提示词）</div>
+    </div>
+  </div>
+  <div class="step db">
+    <h3>2 · 入队</h3>
+    <div class="grid">
+      <div class="k">动作</div><div>28 × 3 = 84 个任务 <code>LPUSH</code> 进 Redis，并记 <code>batch_id</code></div>
+    </div>
+  </div>
+  <div class="step tool">
+    <h3>3 · worker 抢任务</h3>
+    <div class="grid">
+      <div class="k">取</div><div><code>BRPOPLPUSH tasks → processing</code>（原子，取走即留档）</div>
+      <div class="k">做</div><div>调用模型适配器，采集 usage</div>
+      <div class="k">存</div><div><code>HSET results &lt;taskId&gt;</code>（按 taskId 幂等，重跑只覆盖）</div>
+      <div class="k">确认</div><div><code>LREM processing</code>；崩在中间的任务由 <code>reclaim --after N</code> 自动回收</div>
+    </div>
+  </div>
+  <div class="step db">
+    <h3>4 · 落库与汇总</h3>
+    <div class="grid">
+      <div class="k">库</div><div><code>agent.eval_calls</code>：每次调用一行，可按批次 / 小时 / 场景聚合</div>
+      <div class="k">页</div><div><code>eval/reports/queue-latest.html</code>：通过率、延迟条、失败明细（含模型原话）</div>
+    </div>
+  </div>
+</div>
+
+<h2>三、两条链路共享</h2>
+<table>
+  <thead><tr><th>组件 / 表</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>OpenAICompatibleJsonClient</code></td><td>唯一出口：超时、重试、退避、用量上报</td></tr>
+    <tr><td><code>agent.llm_calls</code></td><td>生产链路的每次模型调用（挂 run_id）</td></tr>
+    <tr><td><code>agent.eval_calls</code></td><td>评测链路的每次调用（无 run，独立表）</td></tr>
+    <tr><td><code>agent.tool_executions</code></td><td>每次工具调用（仅生产链路）</td></tr>
+  </tbody>
+</table>
+<p class="sub">两张模型调用表的字段刻意对齐（token / 延迟 / 传输错误 / 请求哈希），分析口径一致。</p>
+
+<h2>四、出问题先查哪里</h2>
+<table>
+  <thead><tr><th>症状</th><th>先查</th></tr></thead>
+  <tbody>
+    <tr><td>“它没听懂”</td><td><code>llm_calls.raw_content</code>（模型原话）+ <code>request_utf8_bytes</code>（我们发出去的对不对）</td></tr>
+    <tr><td>“很慢”</td><td><code>eval_calls</code> 按批次看 p95；<code>llm_calls.attempts</code> 是否大于 1</td></tr>
+    <tr><td>“退错钱”</td><td><code>tool_executions</code> + <code>refund_requests</code> + <code>write_intent</code></td></tr>
+    <tr><td>偶发失败</td><td><code>transport_error</code> / <code>http_status</code>：区分 429、5xx、超时</td></tr>
+    <tr><td>同一句时好时坏</td><td>按 <code>system_fingerprint</code> 分组，看模型是否被换过</td></tr>
+  </tbody>
+</table>
+
+<h2>五、一句话</h2>
+<p>模型负责“问什么”，Java 负责“能不能”，图负责“下一步”，数据库负责“发生过什么”。每一跳都留证据，所以能定位到具体一跳，而不是笼统的“Agent 又不准了”。</p>
+
+<footer>
+  相关文件：<code>docs/PROJECT_ARCHITECTURE.md</code>（权威地图）·
+  <code>agent-service/app/agent/nodes.py</code>（节点）·
+  <code>agent-service/app/llm/openai_compatible.py</code>（模型出口）·
+  <code>eval/stability/distributed.py</code>（评测队列）
+</footer>
+
+</body>
+</html>
