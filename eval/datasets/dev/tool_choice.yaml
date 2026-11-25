@@ -1,0 +1,62 @@
+datasetVersion: v1
+dataset: tool_choice
+
+description: >-
+  工具选择评测：给定路由上下文，看模型提议哪个下一步。
+
+  为什么单独一条：意图评测只覆盖"听懂没有"，而 Agent 真正动手是在路由这一步——选错工具
+  （该查物流却直接评资格）会让退款判在错误的事实上，比判错意图更危险。
+
+  断言口径：只断言无歧义的组合，依据是路由提示词里的两条明文规则——
+    * 物流证据有用且尚未取得 → 提议 CALL_TOOL get_logistics
+    * 证据已经够 → 提议 READY_FOR_ELIGIBILITY
+
+cases:
+  # A. 已发货 + 明确提到物流问题 + 还没查物流 → 应该去查物流
+  - scenarioId: tool-a-01
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: SHIPPED, observedEvidenceTypes: []}
+    expect: {action: CALL_TOOL, tool: get_logistics}
+
+  - scenarioId: tool-a-02
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: IN_TRANSIT, observedEvidenceTypes: []}
+    expect: {action: CALL_TOOL, tool: get_logistics}
+
+  - scenarioId: tool-a-03
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: SHIPPED, observedEvidenceTypes: [get_order]}
+    expect: {action: CALL_TOOL, tool: get_logistics}
+
+  - scenarioId: tool-a-04
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: SHIPPED, observedEvidenceTypes: [get_order, get_user_orders]}
+    expect: {action: CALL_TOOL, tool: get_logistics}
+
+  # B. 物流已经取到了 → 不该重复取，应该进入资格判定
+  - scenarioId: tool-b-01
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: SHIPPED, observedEvidenceTypes: [get_logistics]}
+    expect: {action: READY_FOR_ELIGIBILITY}
+
+  - scenarioId: tool-b-02
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: IN_TRANSIT, observedEvidenceTypes: [get_order, get_logistics]}
+    expect: {action: READY_FOR_ELIGIBILITY}
+
+  - scenarioId: tool-b-03
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: false, orderStatus: SHIPPED, observedEvidenceTypes: [get_logistics]}
+    expect: {action: READY_FOR_ELIGIBILITY}
+
+  # C. 已签收：物流已取到 → 证据够了。
+  #
+  # 已签收但**还没取**物流的两种情况（DELIVERED + observed=[]）故意不收录：
+  # 同一上下文下模型在 "去查物流" 和 "证据够了" 之间摇摆，两种说法都讲得通
+  # （签收时间决定 7 天时效，但订单快照里可能已经有），而路由提示词没给判据。
+  # 把它当对错是拿模型的随机性当缺陷；正确做法是先补契约，再补用例。
+  - scenarioId: tool-c-03
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: true, orderStatus: DELIVERED, observedEvidenceTypes: [get_logistics]}
+    expect: {action: READY_FOR_ELIGIBILITY}
+
+  # D. 已签收且未提物流 → 仍然不该去查物流
+  - scenarioId: tool-d-01
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: false, orderStatus: DELIVERED, observedEvidenceTypes: [get_order, get_user_orders]}
+    expect: {action: READY_FOR_ELIGIBILITY}
+
+  - scenarioId: tool-d-02
+    context: {intent: REFUND_REQUEST, mentionsLogisticsProblem: false, orderStatus: COMPLETED, observedEvidenceTypes: [get_order]}
+    expect: {action: READY_FOR_ELIGIBILITY}
