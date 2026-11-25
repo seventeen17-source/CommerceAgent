@@ -68,6 +68,13 @@ class LlmUsage:
     content_chars: int | None = None
     content_truncated: bool = False
     parse_error: str | None = None
+    #: Provider-assigned identity of this request (the response ``id``), when it returns one.
+    provider_response_id: str | None = None
+    #: Provider-reported model build fingerprint.
+    #:
+    #: This is the only field that can answer "did the alias start serving a different model
+    #: between these two failures" - the model name cannot, because the version is not addressable.
+    system_fingerprint: str | None = None
 
 
 def parse_llm_usage(

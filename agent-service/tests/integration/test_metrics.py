@@ -222,6 +222,8 @@ def _answer() -> LlmUsage:
         completion_tokens=125,
         raw_content=text,
         content_chars=len(text),
+        provider_response_id="resp-abc",
+        system_fingerprint="fp-123",
     )
 
 
@@ -242,8 +244,8 @@ def test_the_model_answer_is_stored_next_to_its_cost(
         with connection_factory() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT raw_content, content_chars, parse_error FROM agent.llm_calls"
-                    " WHERE run_id = %s",
+                    "SELECT raw_content, content_chars, parse_error, provider_response_id,"
+                    " system_fingerprint FROM agent.llm_calls WHERE run_id = %s",
                     (state.run_id,),
                 )
                 row = cursor.fetchone()
@@ -251,6 +253,9 @@ def test_the_model_answer_is_stored_next_to_its_cost(
         assert row["raw_content"] == '{"intent": "UNKNOWN"}'
         assert row["content_chars"] == len('{"intent": "UNKNOWN"}')
         assert row["parse_error"] is None
+        # The identity fields are what make two calls distinguishable behind one alias.
+        assert row["provider_response_id"] == "resp-abc"
+        assert row["system_fingerprint"] == "fp-123"
     finally:
         store.delete_run(state.run_id)
 

@@ -231,6 +231,16 @@ class OpenAICompatibleJsonClient:
             model_name=self._model_name,
             latency_ms=latency_ms,
         )
+        if isinstance(payload, Mapping):
+            # Provider-reported identity, kept only when it really is a string: an invented id would
+            # be worse than a missing one, because it could be reconciled against and be wrong.
+            response_id = payload.get("id")
+            fingerprint = payload.get("system_fingerprint")
+            usage = replace(
+                usage,
+                provider_response_id=response_id if isinstance(response_id, str) else None,
+                system_fingerprint=fingerprint if isinstance(fingerprint, str) else None,
+            )
         if content is not None:
             usage = replace(
                 usage,

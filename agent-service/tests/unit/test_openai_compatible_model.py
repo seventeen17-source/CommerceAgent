@@ -137,6 +137,8 @@ async def test_provider_usage_reaches_the_sink_with_a_measured_latency() -> None
         return httpx.Response(
             200,
             json={
+                "id": "resp-abc",
+                "system_fingerprint": "fp-123",
                 "choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}],
                 "usage": {"prompt_tokens": 41, "completion_tokens": 7},
             },
@@ -161,6 +163,9 @@ async def test_provider_usage_reaches_the_sink_with_a_measured_latency() -> None
     assert (usage.prompt_tokens, usage.completion_tokens) == (41, 7)
     assert usage.model_name == "test-model"
     assert usage.latency_ms >= 0
+    # The only fields that can tell two calls apart when the model name is an alias.
+    assert usage.provider_response_id == "resp-abc"
+    assert usage.system_fingerprint == "fp-123"
 
 
 @pytest.mark.asyncio
