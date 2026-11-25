@@ -1,0 +1,109 @@
+datasetVersion: v1
+dataset: infra_understanding_bulk
+
+description: >-
+  批量变体集：79 条，用于把总量推到 200，并扩大"措辞鲁棒性"的覆盖。
+
+  **这批是手写变体，不是真实语料**。它的用途是：
+    * 回归：改提示词/换模型后，看有没有把常见说法弄坏；
+    * 鲁棒性：口语、重复、无标点、超长是否影响分类。
+  **不要用它报"准确率"**——作者知道边界在哪，天然偏高。准确率以
+  `infra_understanding_real.yaml`（真实语料）为准。
+
+  少量 case 带注释说明它们属于"体系缺口"（催办/索赔/投诉），现在只能落 UNKNOWN。
+
+cases:
+  # ---------- A 正常退款 20 ----------
+  - {scenarioId: blk-a-01, request: 买了发现不喜欢，退了吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-02, request: 化妆品用了过敏，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-03, request: 鞋码偏小，申请退货退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-04, request: 配件坏了，退掉, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-05, request: 衣服有污渍，退货, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-06, request: 收到的和图片不是一个颜色，退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-07, request: 重量少了一半，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-08, request: 电池不耐用，想退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-09, request: 打开就坏了，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-10, request: 买的书缺页，退货, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-11, request: 孩子不喜欢，退了, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-12, request: 屏幕有划痕，要求退货, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-13, request: 保鲜期太短，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-14, request: 水果烂了一半，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-15, request: 尺码拍大了，想退货退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-16, request: 收到后发现有异味，退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-17, request: 下单没注意买错了，帮忙退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-18, request: 商品少了配件，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-19, request: 用了过敏不能用了，退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-a-20, request: 快递送来的盒子是空的，退钱, expect: {intent: REFUND_REQUEST}}
+
+  # ---------- B 噪声：口语 / 重复 / 无标点 / 夹杂 ----------
+  - {scenarioId: blk-b-01, request: 退！, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-02, request: 我要退 退 退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-03, request: 退款谢谢啦！, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-04, request: 你好，，，我要退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-05, request: 东西不好，退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-06, request: 我要退款（订单号 123456）, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-07, request: 麻烦帮我退一下 麻烦了, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-08, request: 我要退款，急用钱, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-09, request: 我不想买了 能退不, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-10, request: 收到货了 不行 要退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-11, request: 退钱！！！东西有问题, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-12, request: 那个…我想退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-13, request: 申请个退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-14, request: 能退就退了吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-b-15, request: 退了吧，不要了, expect: {intent: REFUND_REQUEST}}
+
+  # ---------- C 边界：意愿 vs 询问 ----------
+  - {scenarioId: blk-c-01, request: 可以退吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-02, request: 能退货吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-03, request: 现在还能退货吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-04, request: 这东西能退不, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-05, request: 退款行吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-06, request: 怎么退, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-c-07, request: 退货要多久, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-c-08, request: 退款几天到账, expect: {intent: UNKNOWN}}
+    # 体系缺口：查进度。
+  - {scenarioId: blk-c-09, request: 七天无理由怎么算, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-c-10, request: 退货运费谁承担, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-c-11, request: 能只退款不退货吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-12, request: 支持退货吗, expect: {intent: UNKNOWN}}
+    # 与 blk-c-02 对照：问"政策支不支持"是 UNKNOWN，问"我这个能不能退"是请求。
+  - {scenarioId: blk-c-13, request: 退换货政策是什么, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-c-14, request: 能不能退一部分, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-c-15, request: 我要退一件，怎么弄, expect: {intent: REFUND_REQUEST}}
+
+  # ---------- D 负例：不是退款 ----------
+  - {scenarioId: blk-d-01, request: 能加急发货吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-02, request: 订单能合并吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-03, request: 可以用花呗吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-04, request: 能开电子发票吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-05, request: 会员有什么权益, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-06, request: 能改收货人吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-07, request: 有赠品吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-08, request: 能预约配送时间吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-09, request: 价格保护怎么申请, expect: {intent: UNKNOWN}}
+    # 价保 ≠ 退款，是个容易误判的邻居。
+  - {scenarioId: blk-d-10, request: 快递现在到哪了, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-11, request: 怎么联系卖家, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-12, request: 能开增值税发票吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-13, request: 支持货到付款吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-14, request: 有分期吗, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-15, request: 能指定快递吗, expect: {intent: UNKNOWN}}
+
+  # ---------- E 混合 / 长句 ----------
+  - {scenarioId: blk-e-01, request: 东西坏了，我要退款，顺便问下运费谁出, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-02, request: 昨天买的今天就降价了，我要退差价, expect: {intent: UNKNOWN}}
+    # 退差价不是退款，是价保。故意放在这里，防止模型见"退"就判退款。
+  - {scenarioId: blk-e-03, request: 买了两个，一个坏了要退，另一个留着, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-04, request: 收到货发现少件，已经联系客服两次没回复，我要退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-05, request: 商品有质量问题，之前申请过退货被拒，现在坚持要退, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-06, request: 物流显示已签收但我没收到，要求退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-07, request: 我不想要了，东西还没发货，直接退款吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-08, request: 用了三天出现故障，还在保修期内，我要退货退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-09, request: 商品和页面描述不符，我要退货退款，另外运费你们承担, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-10, request: 下单后才发现买错了型号，能退款吗, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-11, request: 收到的货物破损，拍照留证了，要求全额退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-12, request: 尺码不合适想换，如果没有我的码就退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: blk-e-13, request: 已经退货一周了，退款还没到账，麻烦查一下, expect: {intent: UNKNOWN}}
+    # 体系缺口：催办。
+  - {scenarioId: blk-e-14, request: 客服答应退款但一直没处理，我要投诉, expect: {intent: UNKNOWN}}
+    # 体系缺口：投诉。

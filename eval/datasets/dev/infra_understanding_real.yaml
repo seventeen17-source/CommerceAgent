@@ -93,3 +93,44 @@ cases:
     request: 因为上班忙客服打电话一直没联系上把我的售后服务关闭了，我现在没法重新申请售后
     expect: {intent: UNKNOWN}
     # https://tousu.sina.com.cn/complaint/view/17403110555
+
+  # ---------- 第二批真实语料（同一轮检索所得） ----------
+  - scenarioId: real2-not-shipped-refund-ignored
+    request: 我于2026年11月21号从京东商城购买饮料至今还未发货，问了好几天客服一直不回复，申请退款也不处理
+    expect: {intent: REFUND_REQUEST}
+    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
+
+  - scenarioId: real2-refund-request-ignored
+    request: 未发货申请退款商家上线但是冷处理迟迟不回复不同意
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17402335947
+
+  - scenarioId: real2-presale-refused
+    request: 本人在微店拍下预售周边商品，商品还没有进入发货环节，商家以不退不换为由拒退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403074854
+
+  - scenarioId: real2-platform-closed-after-sale
+    request: 我申请淘宝平台客服介入维权，平台高级专员多次拖延处理时间，直接关闭退款申请
+    expect: {intent: UNKNOWN}
+    # 体系缺口：这是"投诉平台处置"，不是"发起退款"。https://zj.tousu.sina.com.cn/complaint/view/17403119797
+
+  - scenarioId: real2-seller-no-reply
+    request: 商家不发货，不退款
+    expect: {intent: REFUND_REQUEST}
+    # https://sd.tousu.sina.com.cn/complaint/view/17403114500
+
+  - scenarioId: real2-ask-compensation
+    request: 平台仅提出补偿100元红包加运费的和解方案，我要求赔偿维权时间精力损失500元
+    expect: {intent: UNKNOWN}
+    # 体系缺口：索赔，不是退款。https://zj.tousu.sina.com.cn/complaint/view/17403119797
+
+  - scenarioId: real2-phone-returned-to-wrong-address
+    request: 平台支持商家把手机寄回旧地址，处置明显偏袒商家
+    expect: {intent: UNKNOWN}
+    # 体系缺口：申诉。https://zj.tousu.sina.com.cn/complaint/view/17403119797
+
+  - scenarioId: real2-presale-no-cost
+    request: 商品还没有进入发货环节，没有产生任何成本，商家页面自带的"不退不换"属于单方面设置的霸王格式条款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403074854
