@@ -1,9 +1,9 @@
 """A cross-process token bucket, and the honest reason it exists.
 
-Single-process concurrency does **not** need Redis: an ``asyncio.Semaphore`` bounds in-flight work in
-one process, and the sweep that motivated this module showed no provider rate limiting at 20 in
-flight. What a semaphore cannot do is hold *one* quota across several worker processes - each process
-would independently believe it may spend the full budget.
+Single-process concurrency does **not** need Redis: an ``asyncio.Semaphore`` bounds in-flight work
+in one process, and the sweep that motivated this module showed no provider rate limiting at 20 in
+flight. What a semaphore cannot do is hold *one* quota across several worker processes - each
+process would independently believe it may spend the full budget.
 
 That is the only case this module serves: N processes, one budget. Everything it needs is a counter
 that all of them can see and decrement atomically.
@@ -21,12 +21,32 @@ from __future__ import annotations
 
 import asyncio
 import os
+from typing import TYPE_CHECKING, Any
 
-from redis.asyncio import Redis
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
 
 __all__ = ["DEFAULT_REDIS_URL", "TokenBucket"]
 
 DEFAULT_REDIS_URL = "redis://127.0.0.1:6379/0"
+
+
+def _redis_module() -> Any:
+    """Import the client only when a shared budget is actually requested.
+
+    Importing it at module scope made every run of the eval depend on Redis being installed, even
+    the single-process runs that never touch it. A missing optional dependency must not be able to
+    break the path that does not use it.
+    """
+    try:
+        import redis.asyncio as redis_asyncio
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "the 'redis' package is not installed in this interpreter; "
+            "run without --qps, or install it with `uv add --dev redis`"
+        ) from exc
+    return redis_asyncio
+
 
 #: Refill and spend in one atomic step. Returns 0 when a token was taken, otherwise the milliseconds
 #: the caller must wait before one is available.
@@ -83,9 +103,10 @@ class TokenBucket:
     @classmethod
     def from_env(
         cls, *, key: str, rate: float, capacity: float | None = None
-    ) -> tuple[TokenBucket, Redis]:
+    ) -> tuple[TokenBucket, Any]:
         """Build a bucket pointed at ``REDIS_URL`` (or the local default)."""
-        client = Redis.from_url(
+        redis_asyncio = _redis_module()
+        client = redis_asyncio.Redis.from_url(
             os.environ.get("REDIS_URL", DEFAULT_REDIS_URL),
             decode_responses=True,
         )
@@ -101,7 +122,9 @@ class TokenBucket:
         """
         waited = 0.0
         while True:
-            wait_ms = int(await self._script(keys=[self._key], args=[self._rate, self._capacity, 1]))
+            wait_ms = int(
+                await self._script(keys=[self._key], args=[self._rate, self._capacity, 1])
+            )
             if wait_ms <= 0:
                 return waited
             seconds = wait_ms / 1000.0

@@ -34,6 +34,17 @@ from typing import Any
 import httpx
 import yaml
 
+#: The app package uses PEP 695 type aliases (``type X = ...``), which need 3.12+. Without this
+#: check the failure is a SyntaxError from deep inside an imported module, which reads like "the
+#: app is broken" rather than "you are on the wrong interpreter".
+if sys.version_info < (3, 12):
+    raise SystemExit(
+        f"this runner needs Python 3.12+ (the app uses PEP 695 aliases); "
+        f"this interpreter is {sys.version.split()[0]}.\n"
+        "Run it with the project environment, for example:\n"
+        "  cd agent-service && uv run python ../eval/stability/understanding.py --repeat 10"
+    )
+
 #: Sibling module: the script directory is on sys.path when this file is run directly, which is the
 #: only supported way to run it (``python eval/stability/understanding.py``).
 from ratelimit import DEFAULT_REDIS_URL, TokenBucket
