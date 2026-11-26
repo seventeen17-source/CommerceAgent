@@ -39,7 +39,28 @@ _COLUMNS = (
     # sends the columns listed above, so every stored eval call claimed attempts = 1 even when the
     # client had retried. "We did not record it" and "it never retried" looked identical.
     "attempts",
+    # Added in V018. Written only when the migration has run; see _available_columns.
+    "content_chars",
+    "content_truncated",
 )
+
+#: Tables are created by Flyway, and the eval harness may run against a database where the newest
+#: migration has not been applied yet. Rather than fail the whole run (losing the numbers), the
+#: writer narrows itself to the columns that exist and says which ones it skipped.
+_available: set[str] | None = None
+
+
+def _available_columns(connection: Any, table: str = "agent.eval_calls") -> set[str]:
+    global _available
+    if _available is None:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "select column_name from information_schema.columns"
+                " where table_schema = %s and table_name = %s",
+                ("agent", "eval_calls"),
+            )
+            _available = {row[0] for row in cursor.fetchall()}
+    return _available
 
 _warned = False
 
@@ -63,13 +84,24 @@ def persist(rows: list[dict[str, Any]]) -> int:
             _warned = True
         return 0
 
-    placeholders = ", ".join(["%s"] * len(_COLUMNS))
-    statement = f"INSERT INTO agent.eval_calls ({', '.join(_COLUMNS)}) VALUES ({placeholders})"
     try:
         with psycopg.connect(url) as connection:
+            columns = [column for column in _COLUMNS if column in _available_columns(connection)]
+            missing = [column for column in _COLUMNS if column not in columns]
+            if missing and not _warned:
+                print(
+                    "warning: eval_calls is missing columns "
+                    f"{missing}; recording the rest (apply pending migrations for the full record)",
+                    file=sys.stderr,
+                )
+                _warned = True
+            placeholders = ", ".join(["%s"] * len(columns))
+            statement = (
+                f"INSERT INTO agent.eval_calls ({', '.join(columns)}) VALUES ({placeholders})"
+            )
             with connection.cursor() as cursor:
                 cursor.executemany(
-                    statement, [tuple(row.get(column) for column in _COLUMNS) for row in rows]
+                    statement, [tuple(row.get(column) for column in columns) for row in rows]
                 )
             connection.commit()
     except Exception as exc:  # noqa: BLE001 - history loss must not invalidate the run

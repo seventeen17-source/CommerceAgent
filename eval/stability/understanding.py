@@ -234,6 +234,8 @@ def _persist_rows(results: list[CaseResult], model_name: str, dataset: str) -> l
                     "request_chars": usage.request_chars if usage else None,
                     "request_utf8_bytes": usage.request_utf8_bytes if usage else None,
                     "attempts": usage.attempts if usage else 1,
+                    "content_chars": usage.content_chars if usage else None,
+                    "content_truncated": bool(usage.content_truncated) if usage else False,
                 }
             )
     return rows
