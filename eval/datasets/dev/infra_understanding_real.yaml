@@ -429,3 +429,55 @@ cases:
     request: 在实体书店买书时买重了还能退款吗？
     expect: {intent: UNKNOWN}
     # https://www.findlaw.cn/wenda/q_62125339.html
+
+  # ---------- 第十批 ----------
+  - scenarioId: real10-fake-cushion
+    request: 我在淘宝天猫国际自营店买了气垫，收到拆开试用，一点都不遮瑕，防伪码没有涂层也扫不出来，明显是假的，我申请了退款商家拒绝了，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403152945
+
+  - scenarioId: real10-luckin-missing
+    request: 瑞幸活动套餐货不对板，门店少发，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17393150936
+
+  - scenarioId: real10-luckin-wrong-store
+    request: 我下错门店咖啡做出来了，拒绝退款，我要求瑞幸咖啡退款给我并且给我一个合理的解释
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403145413
+
+  - scenarioId: real10-how-to-return
+    request: 我要退货怎么退？
+    expect: {intent: UNKNOWN}
+    # https://china.findlaw.cn/ask/question_66859345.html
+
+  - scenarioId: real10-repeat-application
+    request: 退款申请多次被商家拒绝是否可以重复申请？
+    expect: {intent: UNKNOWN}
+    # https://help.youzan.com/displaylist/detail_23_23-1-24739
+
+  - scenarioId: real10-cancel-order-how
+    request: 退订单怎么操作
+    expect: {intent: UNKNOWN}
+    # https://www.findlaw.cn/wenda/q_52852428.html
+
+  # ---------- 第十一批 ----------
+  - scenarioId: real11-broken-moutai
+    request: 拆开快递包装发现商品包装有破损，我申请售后进行退货，可是商家一直不同意，我现在的诉求是给我退货或者赔偿100元
+    expect: {intent: REFUND_REQUEST}
+    # https://zj.tousu.sina.com.cn/complaint/view/17403101963
+
+  - scenarioId: real11-never-shipped
+    request: 超过承诺时间发货，一直不发货，我要退款，发消息客服也不回
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403105897
+
+  - scenarioId: real11-pilling-policy
+    request: 淘宝买的衣服起球可以申请退款吗
+    expect: {intent: UNKNOWN}
+    # https://www.lawtime.cn/wenda/q_53807328.html
+
+  - scenarioId: real11-platform-ignores
+    request: 商家不退款，平台拖着不处理，有什么好的解决办法
+    expect: {intent: UNKNOWN}
+    # https://www.lawtime.cn/wenda/q_61228115.html
