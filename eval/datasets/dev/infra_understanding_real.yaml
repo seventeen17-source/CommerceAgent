@@ -481,3 +481,24 @@ cases:
     request: 商家不退款，平台拖着不处理，有什么好的解决办法
     expect: {intent: UNKNOWN}
     # https://www.lawtime.cn/wenda/q_61228115.html
+
+  # ---------- 第十二批：品类分散，产出已明显下降 ----------
+  - scenarioId: real12-shoes-rubbed
+    request: 拼多多买的鞋子质量差磨脚，退完货商家不肯退款，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17403116156
+
+  - scenarioId: real12-cannot-charge
+    request: 它上面写的是假一赔十，我把快递拿回来之后，我要充电的时候发现怎么充也充不上，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17398728465
+
+  - scenarioId: real12-litter-box-taken
+    request: 我要退的猫砂盆已经由送货人员拿走了
+    expect: {intent: UNKNOWN}
+    # 进度陈述。https://www.epet.com/zixun159976.html
+
+  - scenarioId: real12-price-drop-refund
+    request: 下单购买了家电，承诺未发货可以退款，后来发现降价好几百，于是申请退款，9-15个工作日退款
+    expect: {intent: UNKNOWN}
+    # 历史叙事。https://www.xiaohongshu.com/discovery/item/66a708da000000000600c134
