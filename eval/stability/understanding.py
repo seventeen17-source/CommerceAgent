@@ -388,6 +388,12 @@ def main(argv: list[str] | None = None) -> int:
         help="dataset file; repeat the flag to run several and report them as one batch",
     )
     parser.add_argument("--repeat", type=int, default=10, help="attempts per case (default 10)")
+    parser.add_argument(
+        "--timeout-seconds",
+        type=float,
+        default=10.0,
+        help="per-attempt timeout; lower it deliberately to inject timeouts",
+    )
     parser.add_argument("--case", default="", help="only run the case with this scenarioId")
     parser.add_argument("--workers", type=int, default=1, help="concurrent attempts (default 1)")
     parser.add_argument(
@@ -461,8 +467,8 @@ def main(argv: list[str] | None = None) -> int:
             api_key=settings.model_api_key,
             model_name=settings.model_name,
             temperature=0.0,
-            timeout_seconds=10.0,
-        total_deadline_seconds=20.0,
+            timeout_seconds=args.timeout_seconds,
+        total_deadline_seconds=max(20.0, args.timeout_seconds * 2),
         ) as client:
             tasks = []
             for result in results:

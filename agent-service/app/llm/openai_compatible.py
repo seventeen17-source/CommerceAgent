@@ -17,9 +17,12 @@ import asyncio
 import hashlib
 import json
 import random
+import re
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
 import httpx
@@ -272,6 +275,11 @@ class OpenAICompatibleJsonClient:
                 delay = (
                     self._retry_base_seconds * (2 ** (attempts - 1)) * random.uniform(0.5, 1.5)  # noqa: S311
                 )
+                honoured = _retry_after_seconds(exc)
+                if honoured is not None:
+                    # The provider's instruction wins when it is longer than our backoff. A shorter
+                    # one changes nothing: our own jitter already waits at least that long.
+                    delay = max(delay, honoured)
                 # Sleeping past the deadline would spend the budget without another attempt, so the
                 # wait is clamped to what is left.
                 left = self._total_deadline_seconds - (time.perf_counter() - started)
@@ -308,10 +316,12 @@ class OpenAICompatibleJsonClient:
 
         # Reported after the parse attempt but before any schema validation: the row has to say
         # whether *we* could read the answer, and a schema rejection happens one layer up, where the
-        # text in ``raw_content`` is the explanation.
+        # text in ``raw_content`` is the explanation. A successful repair is recorded as the
+        # ``parse_error`` value rather than hidden: "this batch needed 40 fence strips" is a fact
+        # about the provider, and a clean row would erase it.
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError as exc:
+            parsed, repair = _decode_json_content(content)
+        except _JsonUnreadable as exc:
             self._report(
                 on_usage,
                 payload=payload,
@@ -319,21 +329,9 @@ class OpenAICompatibleJsonClient:
                 request_body=request_body,
                 attempts=attempts,
                 content=content,
-                parse_error="NOT_JSON",
+                parse_error=exc.kind,
             )
-            raise ModelResponseError("model message content is not valid JSON") from exc
-
-        if not isinstance(parsed, dict):
-            self._report(
-                on_usage,
-                payload=payload,
-                latency_ms=latency_ms,
-                request_body=request_body,
-                attempts=attempts,
-                content=content,
-                parse_error="NOT_OBJECT",
-            )
-            raise ModelResponseError("model JSON output must be an object")
+            raise ModelResponseError(f"model message content is unusable ({exc.kind})") from exc
 
         self._report(
             on_usage,
@@ -342,7 +340,7 @@ class OpenAICompatibleJsonClient:
             request_body=request_body,
             attempts=attempts,
             content=content,
-            parse_error=None,
+            parse_error=repair,
         )
         return parsed
 
@@ -405,6 +403,89 @@ class OpenAICompatibleJsonClient:
                 attempts=attempts,
             )
         )
+
+
+class _JsonUnreadable(Exception):
+    """The provider's message content is not a JSON object we are willing to guess at."""
+
+    def __init__(self, kind: str, detail: str) -> None:
+        super().__init__(detail)
+        self.kind = kind
+
+
+#: A fenced block is the one wrapper a model reliably emits around an otherwise valid object.
+#: Anchored to the whole content on purpose: a fence in the middle of prose means the answer has
+#: extra text, and guessing which part was meant is how a truncated object gets accepted.
+_FENCE = re.compile(r"\A\s*```[A-Za-z0-9_-]*\s*\n(?P<body>.*?)\n?\s*```\s*\Z", re.DOTALL)
+
+
+def _decode_json_content(content: str) -> tuple[dict[str, object], str | None]:
+    """Parse the model's JSON, repairing only two shapes and naming every repair.
+
+    Repairs are narrow on purpose:
+
+    * a fenced code block wrapping the whole answer (``\\`\\`\\`json ... \\`\\`\\``);
+    * literal control characters inside a string, which ``strict=False`` accepts.
+
+    A repair that leaves no trace is indistinguishable from a clean parse in the eval table, so
+    each one is returned as a label and recorded as ``parse_error``. Trailing commas, single
+    quotes, truncated objects and prose-wrapped fragments are **not** repaired: those are exactly
+    the cases where a guess produces a plausible object with wrong fields - worse than a failure
+    that gets counted and retried.
+
+    Raises :class:`_JsonUnreadable` with ``NOT_JSON`` or ``NOT_OBJECT`` so the caller can report
+    *why* without inventing a code.
+    """
+    candidates: list[tuple[str, str | None]] = [(content, None)]
+    fenced = _FENCE.match(content)
+    if fenced:
+        candidates.append((fenced.group("body"), "REPAIRED_FENCE"))
+
+    last: json.JSONDecodeError | None = None
+    for text, label in candidates:
+        for strict, suffix in ((True, None), (False, "REPAIRED_CONTROL_CHARS")):
+            try:
+                parsed = json.loads(text, strict=strict)
+            except json.JSONDecodeError as exc:
+                last = exc
+                continue
+            if not isinstance(parsed, dict):
+                raise _JsonUnreadable("NOT_OBJECT", "top-level JSON value is not an object")
+            repair = "+".join(part for part in (label, suffix) if part) or None
+            return parsed, repair
+    raise _JsonUnreadable("NOT_JSON", str(last) if last is not None else "empty content")
+
+
+def _retry_after_seconds(exc: httpx.HTTPError) -> float | None:
+    """The provider's own backoff instruction, when it sent one.
+
+    ``Retry-After`` is either a delta in seconds or an HTTP date. Honouring it matters because a
+    fixed 0.5s backoff against a 429 that said "wait 7" spends every attempt inside the window the
+    provider asked us to stay out of, and can get the key throttled harder.
+
+    ``None`` means "no instruction" - not "zero", which would be a different claim.
+    """
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return None
+    raw = exc.response.headers.get("retry-after")
+    if raw is None:
+        return None
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
 def classify_transport_error(exc: httpx.HTTPError) -> tuple[str, int | None]:

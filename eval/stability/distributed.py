@@ -58,30 +58,54 @@ RESULTS_KEY = "eval:understanding:results"
 STARTED_KEY = "eval:understanding:started"
 #: Which batch a task belongs to, so results can be grouped after the fact.
 BATCH_KEY = "eval:understanding:batch"
+#: Tasks that will not be retried again: unreadable on arrival, or rejected too many times.
+#: A list of the raw payloads, so an operator can read the exact text that failed.
+DEAD_KEY = "eval:understanding:dead"
+#: How many times an in-flight task was reclaimed. The counter is what turns "it keeps coming back"
+#: into "it has come back three times and must stop".
+REJECTS_KEY = "eval:understanding:rejects"
+#: Past this many reclaims a task is poisoned, not slow.
+MAX_REJECTS = 3
 
-#: Move every task in ``processing`` whose claim is older than the timeout back to the queue.
+#: Move every task in ``processing`` whose claim is older than the timeout.
 #:
 #: One Lua call rather than a loop of LREM/LPUSH, because a reclaim that is not atomic can move a
 #: task that a worker has just finished - and then the task runs twice for no reason. A task with no
 #: recorded start time counts as stale: the only way that happens is a worker dying between the move
 #: and the timestamp, which is exactly the case this exists for.
+#:
+#: A task that comes back ``MAX_REJECTS`` times is dead, not unlucky. Retrying it forever is how a
+#: poison message quietly eats the whole batch's throughput, so the counter and the dead list are
+#: written in the same atomic step as the move - a "retry" that cannot count its retries has no
+#: stopping condition.
 _RECLAIM_LUA = """
 local processing = KEYS[1]
 local started = KEYS[2]
 local tasks = KEYS[3]
+local rejects = KEYS[4]
+local dead = KEYS[5]
 local now = tonumber(ARGV[1])
 local timeout = tonumber(ARGV[2])
+local max_rejects = tonumber(ARGV[3])
 local moved = 0
+local killed = 0
 for _, payload in ipairs(redis.call('LRANGE', processing, 0, -1)) do
     local claimed = redis.call('HGET', started, payload)
     if (not claimed) or (now - tonumber(claimed) > timeout) then
+        local count = redis.call('HINCRBY', rejects, payload, 1)
         redis.call('LREM', processing, 1, payload)
-        redis.call('LPUSH', tasks, payload)
         redis.call('HDEL', started, payload)
+        if count > max_rejects then
+            redis.call('RPUSH', dead, payload)
+            redis.call('HDEL', rejects, payload)
+            killed = killed + 1
+        else
+            redis.call('LPUSH', tasks, payload)
+        end
         moved = moved + 1
     end
 end
-return moved
+return {moved, killed}
 """
 DEFAULT_DATASET = _REPO_ROOT / "eval" / "datasets" / "dev" / "infra_understanding.yaml"
 
@@ -177,7 +201,16 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
     # crash leaves a task without a claim time - and reclaim treats that as stale on purpose.
     client.hset(STARTED_KEY, payload, int(time.time()))
 
-    task = Task.from_payload(payload)
+    try:
+        task = Task.from_payload(payload)
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        # A payload we cannot read fails the same way on every redelivery, so it goes straight to
+        # the dead list: retrying it is a slow loop, not a recovery.
+        client.rpush(DEAD_KEY, payload)
+        client.lrem(PROCESSING_KEY, 1, payload)
+        client.hdel(STARTED_KEY, payload)
+        print(f"dead letter: unreadable payload ({type(exc).__name__})", file=sys.stderr)
+        return True
     started = time.perf_counter()
     usage: list[LlmUsage] = []
     error: str | None = None
@@ -289,15 +322,21 @@ def collect(expect: int, *, reclaim_after: int, out: Path | None, refresh: int) 
         done = client.hlen(RESULTS_KEY)
         if done >= expect:
             break
-        if reclaim_after > 0 and client.llen(PROCESSING_KEY) and client.llen(TASKS_KEY) == 0:
-            moved = _reclaim(client, reclaim_after)
+        if reclaim_after > 0 and client.llen(PROCESSING_KEY):
+            # The old gate was "only when the task queue is empty". That is right for a finite
+            # batch and wrong for a queue that never drains: a poisoned task would wait forever
+            # for a moment that never comes. The timeout is the trigger; the queue length is not.
+            moved, killed = _reclaim(client, reclaim_after)
             if moved:
                 print(f"reclaimed {moved} abandoned task(s) after {reclaim_after}s")
+            if killed:
+                print(f"dead lettered {killed} task(s) after {MAX_REJECTS} reclaims")
         time.sleep(0.5)
 
     records = [json.loads(value) for value in client.hvals(RESULTS_KEY)]
     pending = client.llen(TASKS_KEY) + client.llen(PROCESSING_KEY)
-    print(f"results={len(records)} expected={expect} still_queued={pending}")
+    dead = client.llen(DEAD_KEY)
+    print(f"results={len(records)} expected={expect} still_queued={pending} dead={dead}")
     if len(records) < expect:
         print("INCOMPLETE: some tasks never produced a result", file=sys.stderr)
 
@@ -352,14 +391,33 @@ def _print_summary(records: list[dict[str, Any]]) -> None:
         )
 
 
-def _reclaim(client: Any, after_seconds: int) -> int:
-    """Return tasks that have been in flight longer than ``after_seconds``."""
+def _reclaim(client: Any, after_seconds: int) -> tuple[int, int]:
+    """Return ``(reclaimed, killed)`` for in-flight tasks idle longer than ``after_seconds``."""
     script = client.register_script(_RECLAIM_LUA)
-    moved = script(
-        keys=[PROCESSING_KEY, STARTED_KEY, TASKS_KEY],
-        args=[int(time.time()), after_seconds],
+    moved, killed = script(
+        keys=[PROCESSING_KEY, STARTED_KEY, TASKS_KEY, REJECTS_KEY, DEAD_KEY],
+        args=[int(time.time()), after_seconds, MAX_REJECTS],
     )
-    return int(moved)
+    return int(moved), int(killed)
+
+
+def show_dead() -> int:
+    """Print the dead letters and how many reclaims each one survived before it was killed.
+
+    A dead list nobody reads is a quieter version of losing the task, so this is a first-class
+    command with an exit code: an empty list exits 0, a non-empty one exits 1 and can gate a run.
+    """
+    client = redis_client()
+    payloads = client.lrange(DEAD_KEY, 0, -1)
+    print(f"dead letters: {len(payloads)}")
+    for payload in payloads:
+        try:
+            task = Task.from_payload(payload)
+            label = f"{task.task_id} (scenario={task.scenario_id})"
+        except (json.JSONDecodeError, KeyError, TypeError):
+            label = f"<unreadable> {payload[:120]}"
+        print(f"  - {label}")
+    return 0 if not payloads else 1
 
 
 def reclaim(after_seconds: int) -> int:
@@ -370,8 +428,10 @@ def reclaim(after_seconds: int) -> int:
     and they would run twice.
     """
     client = redis_client()
-    moved = _reclaim(client, after_seconds)
+    moved, killed = _reclaim(client, after_seconds)
     print(f"reclaimed {moved} task(s) idle for more than {after_seconds}s")
+    if killed:
+        print(f"dead lettered {killed} task(s) after {MAX_REJECTS} reclaims")
     return 0
 
 
@@ -405,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
         help="only reclaim tasks idle longer than this (0 = everything in flight)",
     )
 
+    sub.add_parser("dead", help="list tasks that will not be retried again")
+
     collect_parser.add_argument(
         "--out",
         default=str(_REPO_ROOT / "eval" / "reports" / "queue-latest.html"),
@@ -426,6 +488,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "reclaim":
         return reclaim(args.after)
+    if args.command == "dead":
+        return show_dead()
     return collect(
         args.expect,
         reclaim_after=args.reclaim_after,

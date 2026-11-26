@@ -39,7 +39,12 @@ def _cases() -> list[tuple[Path, dict[str, Any]]]:
         if path.name.startswith("infra"):
             continue
         payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        for case in payload.get("cases") or []:
+        cases = payload.get("cases") or []
+        # A dataset whose cases declare an input ``context`` belongs to a schema-agnostic runner
+        # (tool choice compares whatever the case asserts), so there is no fixed vocabulary.
+        if any(isinstance(case, dict) and "context" in case for case in cases):
+            continue
+        for case in cases:
             found.append((path, case))
     return found
 

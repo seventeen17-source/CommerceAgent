@@ -35,6 +35,10 @@ _COLUMNS = (
     "request_sha256",
     "request_chars",
     "request_utf8_bytes",
+    # Built by the row writer since V017 and silently dropped here until now: the INSERT only
+    # sends the columns listed above, so every stored eval call claimed attempts = 1 even when the
+    # client had retried. "We did not record it" and "it never retried" looked identical.
+    "attempts",
 )
 
 _warned = False
