@@ -213,3 +213,39 @@ cases:
     request: 商家不退款不退运费
     expect: {intent: UNKNOWN}
     # https://gd.tousu.sina.com.cn/complaint/view/17403086628
+
+  # ---------- 第四批：真实"行动请求"（第一人称、明确表达诉求） ----------
+  - scenarioId: real4-blindbox-want-return
+    request: 我在直播间买了几个盲盒（未拆），后面不想要了，想要退货退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xiaohongshu.com/discovery/item/68f9a2b800000000070347ec
+
+  - scenarioId: real4-i-just-want-refund
+    request: 我当时就说了一句，我就是要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.zhihu.com/question/51916832/answer/134939451
+
+  - scenarioId: real4-bought-expensive
+    request: 我今天买的东西几千块钱，回来之后发现买贵了，不想要了能退吗？
+    expect: {intent: REFUND_REQUEST}
+    # https://www.findlaw.cn/wenda/q_40287591.html
+
+  - scenarioId: real4-can-i-return-this
+    request: 我这可以退货吗?
+    expect: {intent: REFUND_REQUEST}
+    # https://www.zhihu.com/question/2046354851769193701
+
+  - scenarioId: real4-seller-promised-exchange
+    request: 我在小红书上交流期间我仅问过如果不满意是否能退换，对方说可以退换
+    expect: {intent: UNKNOWN}
+    # 转述历史沟通，不是请求。https://tousu.sina.com.cn/complaint/view/17402443808
+
+  - scenarioId: real4-not-as-pictured
+    request: 我于7月25号在小红书购入一款产品，收到第一时间产品不符合图片和我的预期，于签收当天立即申请退货退款，商家和平台串通不予以退货退款
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17385764929
+
+  - scenarioId: real4-can-all-dissatisfied-return
+    request: 不满意的都可以退货吗
+    expect: {intent: UNKNOWN}
+    # 政策询问，与 real4-can-i-return-this 形成对照。https://www.66law.cn/question/answer/76567775.html

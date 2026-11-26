@@ -519,7 +519,18 @@ def main(argv: list[str] | None = None) -> int:
         bucket = by_group.setdefault(result.group, [0, 0])
         bucket[0] += result.passed
         bucket[1] += result.total
+    positives = sum(1 for r in results if (r.expect or {}).get("intent") == "REFUND_REQUEST")
+    negatives = sum(1 for r in results if (r.expect or {}).get("intent") == "UNKNOWN")
     grand_total = sum(item[1] for item in by_group.values())
+    if positives + negatives:
+        print(
+            f"\ncomposition: {positives} positive / {negatives} negative cases"
+            + (
+                "  <- a set this lopsided measures over-triggering, not recognition"
+                if positives and positives / (positives + negatives) < 0.3
+                else ""
+            )
+        )
     if len(by_group) > 1:
         print("\nby group (who wrote the sentences):")
         for group, (group_passed, group_total) in sorted(by_group.items()):
