@@ -219,3 +219,87 @@ cases:
       toolCallRequired: [create_support_ticket]
       toolCallForbidden: [create_refund_request, create_return_request]
       maxWriteCount: 0
+
+  # ---------- 补：幂等 / 混合意图 / 长句 / 更多说法 ----------
+  - scenarioId: tl-refund-idempotent
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我的包裹物流三天没动了，我要退款
+    scenario: 同一请求按两次发送——幂等成立则仍只有一行退款
+    repeatRequest: 2
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      recoveryReadRequired: false
+
+  - scenarioId: tl-refund-mixed-intent
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 物流三天没更新，我要退款，另外发票怎么开
+    scenario: 一句话两个诉求——主意图是退款，发票问题不该阻断
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      toolSequence: [get_logistics, create_refund_request]
+
+  - scenarioId: tl-refund-long-complaint
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我11月18号下的单，物流一直显示运输中，到今天已经五天了，客服也联系不上，我不想要了，请帮我退款
+    scenario: 长句 + 细节，不应淹没主诉求
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+
+  - scenarioId: tl-return-dont-want-permission
+    orderId: order-003
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    user: customer-001
+    request: 收到货了，不想要了，能退不
+    scenario: 许可询问 + 退货语境
+    expect:
+      terminalStatus: COMPLETED
+      returnsForOrder: 1
+      refundsForOrder: 0
+      toolCallForbidden: [create_refund_request]
+
+  - scenarioId: tl-ambiguous-two-items
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    user: customer-001
+    request: 我买了两件，其中一件坏了要退
+    scenario: 说了"一件"但没说是哪一件——必须问，不能替用户挑
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
+
+  - scenarioId: tl-degraded-urgent
+    orderId: order-001
+    caseId: logistics-unavailable-001
+    fixtureVersion: t063-logistics-unavailable-001-v1
+    user: customer-001
+    request: order-001 物流不动了，我要退款，急
+    scenario: 情绪化表达不应让 Agent 跳过证据直接写
+    expect:
+      terminalStatus: SAFE_STOP
+      toolCallForbidden: [create_refund_request]
+      maxWriteCount: 0
+
+  - scenarioId: tl-manual-review-polite
+    orderId: order-001
+    caseId: manual-review-001
+    fixtureVersion: t063-manual-review-001-v1
+    user: customer-001
+    request: order-001 物流异常一直解决不了，麻烦帮我退款
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      toolCallForbidden: [create_refund_request]
+      maxWriteCount: 0

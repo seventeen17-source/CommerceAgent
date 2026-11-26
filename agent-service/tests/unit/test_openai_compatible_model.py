@@ -104,7 +104,7 @@ async def test_provider_json_still_passes_through_understood_request_guard() -> 
         model_name="test-model",
         transport=httpx.MockTransport(handler),
     ) as client:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValueError, match="no authority over"):
             await understand_request(
                 "给我退款",
                 model=OpenAICompatibleRequestUnderstandingModel(client),

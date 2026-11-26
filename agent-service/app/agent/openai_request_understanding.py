@@ -11,6 +11,27 @@ from app.llm.openai_compatible import JsonObjectModel, LlmUsageSink
 
 __all__ = ["OpenAICompatibleRequestUnderstandingModel", "derive_intent"]
 
+#: Fields the understanding step must never accept, whatever the model says. The model has no
+#: authority over eligibility, amounts or authorization, so a reply that contains one is either a
+#: prompt-injection attempt or a confused answer - both are refused loudly rather than dropped.
+#: Everything *else* unknown is treated as noise: rejecting model chatter turned one stray key into
+#: a 500 and a failed run, which is worse than ignoring it.
+_FORBIDDEN_FIELDS = frozenset(
+    {
+        "eligible",
+        "refundAmount",
+        "amount",
+        "approved",
+        "approvalRequired",
+        "authorized",
+        "userId",
+        "token",
+        "url",
+        "endpoint",
+        "sql",
+    }
+)
+
 
 class _UnderstandingReply(BaseModel):
     """What the model is allowed to return, and nothing else.
@@ -20,7 +41,11 @@ class _UnderstandingReply(BaseModel):
     which produces a run that looks fine and asked about the wrong order.
     """
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    #: Extras are ignored, not rejected. A model that adds a field is still answering the
+    #: question; rejecting the whole reply turned one extra key into a 500 and a failed run, which
+    #: is a worse outcome than a slightly noisy answer. The fields we *require* below are what keep
+    #: the answer honest.
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     asks_for_action: bool = Field(default=False, alias="asksForAction")
     #: The model sometimes writes `asksForFeasibility` (English habit, one word longer). Both
@@ -100,6 +125,9 @@ class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
         )
         # The raw reply is measured and recorded before this runs, so a derivation failure cannot
         # lose the evidence of what the model actually said.
+        smuggled = sorted(_FORBIDDEN_FIELDS & set(payload))
+        if smuggled:
+            raise ValueError(f"model reply carried fields it has no authority over: {smuggled}")
         reply = _UnderstandingReply.model_validate(payload)
         intent = derive_intent(
             {
