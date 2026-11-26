@@ -393,3 +393,39 @@ cases:
     request: 商品买重复了，怎样退
     expect: {intent: UNKNOWN}
     # https://www.lawtime.cn/wenda/q_54794092.html
+
+  # ---------- 第九批：会员/虚拟商品/手表 ----------
+  - scenarioId: real9-seagull-watch
+    request: 我在拼多多买的海鸥机械表，走时严重不准，已经和商家沟通更换一块还是不行，现在我要求退货退款
+    expect: {intent: REFUND_REQUEST}
+    # https://ah.tousu.sina.com.cn/complaint/view/17403104251
+
+  - scenarioId: real9-wrong-edition
+    request: 买错版本了，怎么退款？麻烦退款谢谢
+    expect: {intent: REFUND_REQUEST}
+    # http://www.bt.cn/bbs/thread-79055-1-1.html
+
+  - scenarioId: real9-zhihu-autorenew
+    request: 知乎盐选会员自动续费扣款，本人长期未使用，扣费后未登录、未使用任何会员权益，要求全额退还12个月的续费款项
+    expect: {intent: REFUND_REQUEST}
+    # https://hlj.tousu.sina.com.cn/complaint/view/17403090945
+
+  - scenarioId: real9-virtual-refused
+    request: 本人在APP内误触下单购买会员，主动联系客服申请退款，客服以会员属于虚拟服务开通后无法退款为由拒绝退款
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17403117514
+
+  - scenarioId: real9-returned-no-contact
+    request: 退货后客服无法联系，我应该如何获取退款？
+    expect: {intent: UNKNOWN}
+    # https://www.findlaw.cn/wenda/q_52357842.html
+
+  - scenarioId: real9-refund-failed
+    request: 申请退款不成功怎么办
+    expect: {intent: UNKNOWN}
+    # https://v.66law.cn/wenda/7935964.aspx
+
+  - scenarioId: real9-store-books
+    request: 在实体书店买书时买重了还能退款吗？
+    expect: {intent: UNKNOWN}
+    # https://www.findlaw.cn/wenda/q_62125339.html
