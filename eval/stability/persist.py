@@ -101,7 +101,19 @@ def persist(rows: list[dict[str, Any]]) -> int:
             )
             with connection.cursor() as cursor:
                 cursor.executemany(
-                    statement, [tuple(row.get(column) for column in columns) for row in rows]
+                    statement,
+                    [
+                        tuple(
+                            # A missing key must not become NULL in a NOT NULL column: one absent
+                            # field would fail the whole batch, and the run would look like it
+                            # persisted nothing while every other column was fine.
+                            False
+                            if column == "content_truncated" and row.get(column) is None
+                            else row.get(column)
+                            for column in columns
+                        )
+                        for row in rows
+                    ],
                 )
             connection.commit()
     except Exception as exc:  # noqa: BLE001 - history loss must not invalidate the run

@@ -163,23 +163,24 @@ def load_cases(dataset: Path) -> list[dict[str, Any]]:
     return cases
 
 
-def enqueue(dataset: Path, repeat: int) -> int:
+def enqueue(datasets: list[Path], repeat: int) -> int:
     client = redis_client()
     client.delete(TASKS_KEY, PROCESSING_KEY, RESULTS_KEY, STARTED_KEY)
     client.set(BATCH_KEY, time.strftime("%Y%m%d-%H%M%S"))
     count = 0
-    for case in load_cases(dataset):
-        scenario = case.get("scenarioId") or case["request"][:24]
-        for attempt in range(1, repeat + 1):
-            task = Task(
-                task_id=f"{scenario}#{attempt}",
-                scenario_id=scenario,
-                request=case["request"],
-                expect=case.get("expect") or {},
-                attempt=attempt,
-            )
-            client.lpush(TASKS_KEY, task.payload())
-            count += 1
+    for dataset in datasets:
+        for case in load_cases(dataset):
+            scenario = case.get("scenarioId") or case["request"][:24]
+            for attempt in range(1, repeat + 1):
+                task = Task(
+                    task_id=f"{scenario}#{attempt}",
+                    scenario_id=scenario,
+                    request=case["request"],
+                    expect=case.get("expect") or {},
+                    attempt=attempt,
+                )
+                client.lpush(TASKS_KEY, task.payload())
+                count += 1
     print(f"enqueued {count} tasks into {TASKS_KEY}")
     return count
 
@@ -259,6 +260,8 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
                 "request_chars": usage.request_chars if usage else None,
                 "request_utf8_bytes": usage.request_utf8_bytes if usage else None,
                 "attempts": usage.attempts if usage else 1,
+                "content_chars": usage.content_chars if usage else None,
+                "content_truncated": bool(usage.content_truncated) if usage else False,
             }
         ]
     )
@@ -440,7 +443,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     enqueue_parser = sub.add_parser("enqueue", help="push every case x repeat into the queue")
-    enqueue_parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
+    enqueue_parser.add_argument(
+        "--dataset",
+        action="append",
+        default=[],
+        help="dataset file; repeat the flag to enqueue several datasets as one batch",
+    )
     enqueue_parser.add_argument("--repeat", type=int, default=3)
 
     worker_parser = sub.add_parser("worker", help="consume tasks until the queue is empty")
@@ -481,7 +489,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "enqueue":
-        enqueue(Path(args.dataset), args.repeat)
+        paths = [Path(item) for item in args.dataset] or [DEFAULT_DATASET]
+        enqueue(paths, args.repeat)
         return 0
     if args.command == "worker":
         run_worker(args.limit)
