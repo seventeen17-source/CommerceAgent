@@ -81,6 +81,38 @@ services:
       # 只监听本机，避免把数据库管理界面暴露到局域网/公网。
       - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
 
+  # 评测 worker（抢 Redis 队列的那个进程）。默认不启动：`profiles` 让它只在显式拉起时出现，
+  # 日常 `up -d` 不会多出三个空闲容器。
+  #
+  # 用法（在仓库根目录）：
+  #   docker compose --env-file .env -f infra/docker-compose.yml --profile eval up -d --scale eval-worker=3
+  # 收结果仍在宿主机执行：
+  #   python eval/stability/distributed.py collect --expect 400
+  #
+  # 为什么是 bind mount 而不是 COPY：跑批期间要调 harness，挂载让「改代码」等于「重启容器」，
+  # 不必重建镜像。代价是镜像不自洽——所以它明确只用于本地跑批，不作为部署物。
+  eval-worker:
+    profiles: ["eval"]
+    build:
+      context: ..
+      dockerfile: infra/eval/Dockerfile
+    volumes:
+      - ..:/app:ro
+    environment:
+      # 容器内走 compose 网络的服务名，不是宿主机的 127.0.0.1
+      REDIS_URL: redis://redis:6379/0
+      EVAL_DATABASE_URL: postgresql://${AGENT_APP_USER:-agent_app}:${AGENT_APP_PASSWORD:-agent_app_dev_only}@postgres:5432/${POSTGRES_DB:-commerceagent}
+      # 不给 MODEL_NAME 设值：环境变量优先级高于 .env，写成 ${MODEL_NAME:-} 会把挂载进来的
+      # 配置覆盖成空串，worker 会以 "model name cannot be empty" 静默跑完一整批。
+    working_dir: /app
+    command: ["python", "eval/stability/distributed.py", "worker"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   commerceagent-pgdata:
     name: commerceagent-pgdata
