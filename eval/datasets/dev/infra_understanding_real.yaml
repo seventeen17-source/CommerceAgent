@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding_real
 
+group: real-user
 description: >-
   真实用户文本（黑猫投诉等公开页面），按 **B 层：行动** 重新标注。
 

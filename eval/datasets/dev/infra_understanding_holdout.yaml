@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding_holdout
 
+group: written
 description: >-
   对抗"拿考题当练习题"的留出集。
 

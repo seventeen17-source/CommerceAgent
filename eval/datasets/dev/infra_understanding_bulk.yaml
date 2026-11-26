@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding_bulk
 
+group: written
 description: >-
   批量变体集：79 条，用于把总量推到 200，并扩大"措辞鲁棒性"的覆盖。
 

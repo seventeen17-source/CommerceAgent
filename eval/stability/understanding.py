@@ -92,6 +92,11 @@ class CaseResult:
     request: str
     expect: dict[str, Any]
     dataset: str = ""
+    #: Who wrote the cases: ``written`` (by us), ``real-user`` (quoted from public posts), or
+    #: ``external-benchmark``. A single blended pass rate hides the only distinction that matters
+    #: for an accuracy claim - whether the sentences were written by the same people who tuned
+    #: the prompt.
+    group: str = "written"
     observations: list[Observation] = field(default_factory=list)
 
     @property
@@ -443,10 +448,12 @@ def main(argv: list[str] | None = None) -> int:
     dataset_label = ", ".join(_display_path(str(path)) for path in paths)
     cases: list[dict[str, Any]] = []
     for path in paths:
+        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        group = payload.get("group") or "written"
         for case in load_cases(path):
             # Stamped here so persistence can attribute a call to the file it came from, even when
             # one batch spans several datasets.
-            cases.append({**case, "_dataset": path.stem})
+            cases.append({**case, "_dataset": path.stem, "_group": group})
     if args.case:
         cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
         if not cases:
@@ -458,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
             request=case["request"],
             expect=case.get("expect") or {},
             dataset=case.get("_dataset", ""),
+            group=case.get("_group", "written"),
         )
         for case in cases
     ]
@@ -503,6 +511,23 @@ def main(argv: list[str] | None = None) -> int:
 
     elapsed = asyncio.run(run_all())
     print_report(results, args.workers)
+
+    # Split by who wrote the cases. The blended number flatters us: most of the suite is our own
+    # sentences, so it measures "we did not break what we defined", not accuracy on real traffic.
+    by_group: dict[str, list[int]] = {}
+    for result in results:
+        bucket = by_group.setdefault(result.group, [0, 0])
+        bucket[0] += result.passed
+        bucket[1] += result.total
+    grand_total = sum(item[1] for item in by_group.values())
+    if len(by_group) > 1:
+        print("\nby group (who wrote the sentences):")
+        for group, (group_passed, group_total) in sorted(by_group.items()):
+            share = group_total / grand_total if grand_total else 0.0
+            print(
+                f"  {group:20} {group_passed:>4}/{group_total:<4} = "
+                f"{group_passed / group_total:>6.1%}  ({share:.0%} of attempts)"
+            )
 
     if not args.no_persist:
         saved = persist(_persist_rows(results, settings.model_name, paths[0].stem))

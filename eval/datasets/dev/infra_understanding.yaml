@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding
 
+group: written
 description: >-
   意图识别的稳定性用例。与其它数据集不同，这里的断言**不是业务状态**，而是模型结构化输出本身。
 

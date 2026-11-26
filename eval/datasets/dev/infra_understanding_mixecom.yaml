@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding_mixecom
 
+group: external-benchmark
 description: >-
   由 eval/tools/import_dialogs.py 从 d8c0e0816fa2-web_fetch.txt 导入。
   标注来自语料自带的 label 字段；语料没有 label 时，用首句里的显式措辞推导（见 --refund-regex），

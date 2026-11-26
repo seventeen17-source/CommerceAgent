@@ -1,6 +1,7 @@
 datasetVersion: v1
 dataset: infra_understanding_ext
 
+group: written
 description: >-
   扩充分层集：60 条，按"价值从高到低"分层，而不是按数量堆。
 
