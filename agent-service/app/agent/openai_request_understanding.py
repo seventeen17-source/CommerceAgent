@@ -30,6 +30,9 @@ Rules:
   question ("这个退了行吗"), or as a short exclamation.
 - Reporting a problem, complaining, chasing an earlier request, claiming compensation, or asking
   about procedure and policy is UNKNOWN, however often the topic words appear.
+- A message that states a problem and then asks whether it can be returned or refunded is asking us
+  to act: "坏了，能退不" is REFUND_REQUEST. A complaint states a problem and demands accountability;
+  a feasibility question ties that problem to an action.
 """
 
 
