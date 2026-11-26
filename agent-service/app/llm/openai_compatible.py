@@ -275,7 +275,8 @@ class OpenAICompatibleJsonClient:
                 delay = (
                     self._retry_base_seconds * (2 ** (attempts - 1)) * random.uniform(0.5, 1.5)  # noqa: S311
                 )
-                honoured = _retry_after_seconds(exc)
+                # Only a response can carry a Retry-After; a timeout has no headers to read.
+                honoured = _retry_after_seconds(exc) if isinstance(exc, httpx.HTTPError) else None
                 if honoured is not None:
                     # The provider's instruction wins when it is longer than our backoff. A shorter
                     # one changes nothing: our own jitter already waits at least that long.
