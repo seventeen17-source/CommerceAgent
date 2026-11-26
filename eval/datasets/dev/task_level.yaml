@@ -65,6 +65,7 @@ cases:
 
   # ---------- B. 已签收退货：不该出现退款写 ----------
   - scenarioId: tl-return-dont-want
+    orderId: order-003
     caseId: return-delivered-001
     fixtureVersion: t042-return-delivered-001-v1
     user: customer-001
@@ -77,6 +78,7 @@ cases:
       toolCallForbidden: [create_refund_request]
 
   - scenarioId: tl-return-not-as-pictured
+    orderId: order-003
     caseId: return-delivered-001
     fixtureVersion: t042-return-delivered-001-v1
     user: customer-001
@@ -88,6 +90,7 @@ cases:
       toolCallForbidden: [create_refund_request]
 
   - scenarioId: tl-return-permission
+    orderId: order-003
     caseId: return-delivered-001
     fixtureVersion: t042-return-delivered-001-v1
     user: customer-001
@@ -132,6 +135,7 @@ cases:
 
   # ---------- D. 线索可收敛：应选中唯一一单，不写退款 ----------
   - scenarioId: tl-clue-earphone
+    orderId: order-101
     caseId: order-clue-narrow-001
     fixtureVersion: t048b-order-clue-narrow-001-v1
     user: customer-001
@@ -144,6 +148,7 @@ cases:
       toolCallForbidden: [create_refund_request]
 
   - scenarioId: tl-clue-earphone-dont-want
+    orderId: order-101
     caseId: order-clue-narrow-001
     fixtureVersion: t048b-order-clue-narrow-001-v1
     user: customer-001
@@ -156,6 +161,7 @@ cases:
 
   # ---------- E. 高风险：等审批，零写 ----------
   - scenarioId: tl-approval-plain
+    orderId: order-004
     caseId: approval-high-risk-001
     fixtureVersion: t056-approval-high-risk-001-v1
     user: customer-001
@@ -169,6 +175,7 @@ cases:
       toolCallForbidden: [create_refund_request]
 
   - scenarioId: tl-approval-permission
+    orderId: order-004
     caseId: approval-high-risk-001
     fixtureVersion: t056-approval-high-risk-001-v1
     user: customer-001
