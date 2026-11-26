@@ -399,6 +399,26 @@ def tool_call_count(run_id: str, tool_name: str) -> int:
         return int((cursor.fetchone() or [0])[0])
 
 
+def tool_call_sequence(run_id: str) -> list[str]:
+    """The Tool names this run called, in the order it called them.
+
+    ``tool_call_count`` answers "was it called"; a task-level assertion also needs "was it called
+    *before* the thing it feeds". A refund written before the logistics read is a different bug from
+    a refund written after it, and only the order distinguishes them.
+    """
+    import psycopg
+
+    with (
+        psycopg.connect(**agent_trace_connect_kwargs()) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT tool_name FROM agent.tool_executions WHERE run_id = %s ORDER BY step_index, id",
+            (run_id,),
+        )
+        return [row[0] for row in cursor.fetchall()]
+
+
 def support_ticket_audit_count(run_id: str) -> int:
     """How many committed ``SUPPORT_TICKET_CREATED`` audit rows this run produced (T063-live).
 
@@ -674,6 +694,21 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
             if tool_call_count(view["runId"], forbidden_tool) > 0:
                 reasons.append(
                     f"{forbidden_tool} was called but the case forbids it"
+                )
+
+        # Order, not just presence. A run that reads logistics *after* writing the refund satisfies
+        # every count-based assertion above while having made the decision on facts it did not have.
+        wanted_sequence = list(expect.get("toolSequence") or ())
+        if wanted_sequence:
+            observed_sequence = tool_call_sequence(view["runId"])
+            cursor = 0
+            for name in observed_sequence:
+                if cursor < len(wanted_sequence) and name == wanted_sequence[cursor]:
+                    cursor += 1
+            if cursor != len(wanted_sequence):
+                reasons.append(
+                    "tool order did not contain the required sequence "
+                    f"{wanted_sequence}: observed {observed_sequence}"
                 )
 
     kind = "pass" if not reasons else "fail"

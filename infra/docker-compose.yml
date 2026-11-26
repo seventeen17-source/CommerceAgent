@@ -113,6 +113,38 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Agent 服务（FastAPI）：编排 + 工具调用 + 评测接入点。默认不启动，`--profile app` 才拉起。
+  #
+  # 它连 compose 网络里的 postgres，不是宿主机 127.0.0.1；业务后端（Java）默认在宿主机 8080，
+  # 容器要访问宿主机得用 host.docker.internal（Linux 需要 extra_hosts 那条映射）。
+  agent:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/agent/Dockerfile
+    container_name: commerceagent-agent
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-commerceagent}
+      AGENT_APP_USER: ${AGENT_APP_USER:-agent_app}
+      AGENT_APP_PASSWORD: ${AGENT_APP_PASSWORD:-agent_app_dev_only}
+      COMMERCE_JWT_ISSUER: ${COMMERCE_JWT_ISSUER:-commerceagent-local}
+      COMMERCE_JWT_SECRET: ${COMMERCE_JWT_SECRET:-commerceagent-local-dev-secret-change-me-2026}
+      COMMERCE_API_BASE_URL: ${COMMERCE_API_BASE_URL:-http://host.docker.internal:8080}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.openai.com/v1}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4o-mini}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8700}:8700"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   commerceagent-pgdata:
     name: commerceagent-pgdata

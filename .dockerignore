@@ -1,0 +1,21 @@
+# Build context is the repo root (see infra/*/Dockerfile). Keep it small: the Agent image needs
+# agent-service/app and nothing else, and the eval worker image needs eval/ + agent-service/app.
+.git
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+agent-service/tests
+commerce-backend/target
+commerce-backend/.mvn
+web/node_modules
+web/dist
+console-web/node_modules
+commerce-frontend/node_modules
+.worktrees
+.tmp-ui-shots
+面试准备
+docs
+specs
