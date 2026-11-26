@@ -331,3 +331,65 @@ cases:
     request: 我要申请退款怎么申请
     expect: {intent: UNKNOWN}
     # 问流程，与同批的"我要申请退款"形成对照。https://www.66law.cn/question/50650476.aspx
+
+  # ---------- 第七批：直播/外卖场景 ----------
+  - scenarioId: real7-live-stream-quality
+    request: 从抖音直播间买衣服，直播间说的特别好，结果到货线头多还破了，让我退货我不愿意退货，我需求仅退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xfb365.com/tousu/102645834
+
+  - scenarioId: real7-movie-ticket
+    request: 我在美团买的店票想退
+    expect: {intent: REFUND_REQUEST}
+    # https://www.douyin.com/shipin/7326331901600532531
+
+  - scenarioId: real7-bought-by-mistake-help
+    request: 第1次买搞错了，你帮我退一下
+    expect: {intent: REFUND_REQUEST}
+    # 客服对话里的真实一句话。https://www.xiaohongshu.com/discovery/item/66b20ba800000000050207cd
+
+  - scenarioId: real7-how-to-ask
+    request: 想要退款退货，应该怎么做呀？
+    expect: {intent: UNKNOWN}
+    # https://www.findlaw.cn/wenda/q_58668264.html
+
+  - scenarioId: real7-how-to-apply-by-pay
+    request: 在平台买东西，用微信支付后如何申请退款？
+    expect: {intent: UNKNOWN}
+    # https://wap.findlaw.cn/wenda/q_51448440.html
+
+  - scenarioId: real7-course-refund
+    request: 购买课程怎么退款
+    expect: {intent: UNKNOWN}
+    # https://www.findlaw.cn/wenda/q_51283353.html
+
+  # ---------- 第八批：外卖送错 / 重复购买 ----------
+  - scenarioId: real8-wrong-item-full-refund
+    request: 商家挂羊头卖狗肉给我送错可乐，只给退那个可乐的钱，我不愿意，我要退全款，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xfb365.com/tousu/97127014
+
+  - scenarioId: real8-you-help-me-refund
+    request: 商家发错了商品，我和商家说了，商家也说能退款，我在美团外卖app退款退不了，说是订单异常，你们帮我退吖
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.com.cn/complaint/view/17389305490
+
+  - scenarioId: real8-dont-want-refund
+    request: 不要了，我要退款
+    expect: {intent: REFUND_REQUEST}
+    # 外卖客服入口的原话。https://www.xiaohongshu.com/discovery/item/67b989340000000007034475
+
+  - scenarioId: real8-pants-too-big
+    request: 买裤子不合适现在还能退货吗
+    expect: {intent: REFUND_REQUEST}
+    # https://www.lawtime.cn/wenda/q_54259361.html
+
+  - scenarioId: real8-not-received-how
+    request: 未收到餐怎么退款
+    expect: {intent: UNKNOWN}
+    # https://www.xiaohongshu.com/discovery/item/67b989340000000007034475
+
+  - scenarioId: real8-bought-twice-how
+    request: 商品买重复了，怎样退
+    expect: {intent: UNKNOWN}
+    # https://www.lawtime.cn/wenda/q_54794092.html
