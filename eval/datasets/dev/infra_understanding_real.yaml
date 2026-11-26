@@ -142,3 +142,74 @@ cases:
     request: 商品还没有进入发货环节，没有产生任何成本，商家页面自带的"不退不换"属于单方面设置的霸王格式条款
     expect: {intent: UNKNOWN}
     # https://tousu.sina.com.cn/complaint/view/17403074854
+
+  # ---------- 第三批：更多公开投诉原文（B 层几乎全是"非行动请求"） ----------
+  - scenarioId: real3-quality-no-followup
+    request: 在京东平台购买商品，出现质量问题，申请售后。平台客服承诺回访，但长期失联、拖延，不履行处理承诺，多次催促无果
+    expect: {intent: UNKNOWN}
+    # https://sd.tousu.sina.com.cn/complaint/view/17403112485
+
+  - scenarioId: real3-demand-complete-refund
+    request: 诉求：尽快完成退货退款，承担对应责任
+    expect: {intent: REFUND_REQUEST}
+    # 少数含行动诉求的句子。https://sd.tousu.sina.com.cn/complaint/view/17403112485
+
+  - scenarioId: real3-no-refund-freight
+    request: 拼多多质量问题售后不退运费，物流不退回拖延时间
+    expect: {intent: UNKNOWN}
+    # https://gd.tousu.sina.com.cn/complaint/view/17403086527
+
+  - scenarioId: real3-freight-promise
+    request: 商品页面标注官方退货免运费，属于平台和商家作出的明确约定，现在要求我承担运费，属于不履行承诺、误导消费者
+    expect: {intent: UNKNOWN}
+    # https://gd.tousu.sina.com.cn/complaint/view/17403086527
+
+  - scenarioId: real3-freight-advance
+    request: 现在已经完成寄回退货，订单页面虽然显示运费保障，但平台要求我先行垫付运费，并非宣传的直接免运费
+    expect: {intent: UNKNOWN}
+    # https://gd.tousu.sina.com.cn/complaint/view/17403086628
+
+  - scenarioId: real3-keep-promise
+    request: 请立刻兑现免运费承诺
+    expect: {intent: UNKNOWN}
+    # 是请求，但请求的是运费承诺，不是退款。https://gd.tousu.sina.com.cn/complaint/view/17403086527
+
+  - scenarioId: real3-platform-froze-payment
+    request: 现已将商品退回商家，商家已签收并且同意退款。但平台风控判定订单异常，冻结商家货款，以此拒绝为我办理退款
+    expect: {intent: UNKNOWN}
+    # https://hb.tousu.sina.com.cn/complaint/view/17402971418
+
+  - scenarioId: real3-signed-by-other
+    request: 商品不是本人签收，签收超过7天商家拒绝退货
+    expect: {intent: UNKNOWN}
+    # https://sx.tousu.sina.com.cn/complaint/view/17401847685
+
+  - scenarioId: real3-over-seven-days
+    request: 到货后因出差原因过几天才拿到，试穿后发现尺码过小不合身，提起申请退款请求被商家拒绝，商家回复已经超过七天无理由期限
+    expect: {intent: UNKNOWN}
+    # https://tousu.sina.com.cn/complaint/view/17402979517
+
+  - scenarioId: real3-two-returns-no-freight
+    request: 我退2笔商品运费商家不补，2笔质量差商家拒售后
+    expect: {intent: UNKNOWN}
+    # https://hb.tousu.sina.com.cn/complaint/view/17403139025
+
+  - scenarioId: real3-ask-platform-compensate
+    request: 以上两件商品我已经按要求退回，退货运费是我自行垫付，商家没有承担运费，申请平台协调补偿退货运费
+    expect: {intent: UNKNOWN}
+    # 申请的是"协调补偿运费"，不是退款。https://hb.tousu.sina.com.cn/complaint/view/17403139025
+
+  - scenarioId: real3-membership-cancel
+    request: 无法享受会员权益，订单自动取消，退货不退款，未履行7天无理由退款
+    expect: {intent: UNKNOWN}
+    # https://hainan.tousu.sina.com.cn/complaint/view/17403114074
+
+  - scenarioId: real3-sams-quality
+    request: 京东山姆会员店购买的商品，五六件东西一个快递箱子发过来，虾片压漏气，收到货发现有问题立即联系京东解决，一直拖着
+    expect: {intent: UNKNOWN}
+    # https://hainan.tousu.sina.com.cn/complaint/view/17403114074
+
+  - scenarioId: real3-seller-refuses-both
+    request: 商家不退款不退运费
+    expect: {intent: UNKNOWN}
+    # https://gd.tousu.sina.com.cn/complaint/view/17403086628
