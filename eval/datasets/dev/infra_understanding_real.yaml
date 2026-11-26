@@ -249,3 +249,85 @@ cases:
     request: 不满意的都可以退货吗
     expect: {intent: UNKNOWN}
     # 政策询问，与 real4-can-i-return-this 形成对照。https://www.66law.cn/question/answer/76567775.html
+
+  # ---------- 第五批 ----------
+  - scenarioId: real5-ordered-wrong
+    request: 你好，我拍错了，能不能退款
+    expect: {intent: REFUND_REQUEST}
+    # https://m.64365.com/ask/35085858.aspx
+
+  - scenarioId: real5-i-want-refund-return
+    request: 我要退货退款
+    expect: {intent: REFUND_REQUEST}
+    # 黑猫投诉标题，用户自填。https://www.xfb315.com/tousu/96789301
+
+  - scenarioId: real5-activation-refused
+    request: 在京东商城购买了一个苹果平板，使用效果不好，申请退货退款，京东这边不同意，产品仅激活，完好无损，为什么不能退款
+    expect: {intent: UNKNOWN}
+    # 叙事 + 质问，不是"帮我退"。https://www.xfb315.com/tousu/96789301
+
+  - scenarioId: real5-left-sofa
+    request: 京东平台左右沙发问题多，客服推诿，我要退货退款并让商家担运费
+    expect: {intent: REFUND_REQUEST}
+    # https://tousu.sina.cn/complaint/view/17384928057
+
+  - scenarioId: real5-bought-wrong-can-refund
+    request: 买错商品，能不能退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.64365.com/ask/11003209.aspx
+
+  - scenarioId: real5-how-to-refund
+    request: 不小心买了，怎么退款？
+    expect: {intent: UNKNOWN}
+    # 问流程。https://china.findlaw.cn/ask/question_67673180.html
+
+  - scenarioId: real5-merchant-refuses-what-to-do
+    request: 退款退货商家不同意怎么办
+    expect: {intent: UNKNOWN}
+    # 求助攻略，不是点单。https://www.findlaw.cn/wenda/q_62660326.html
+
+  - scenarioId: real5-special-period
+    request: 京东 特殊时期 不予退换货处理 我要退货退款
+    expect: {intent: REFUND_REQUEST}
+    # https://www.xfb315.com/tousu/94523215
+
+  # ---------- 第六批：真·请求密度最高的一批 ----------
+  - scenarioId: real6-rotten-lychee
+    request: 商品拿回来都是臭的了，买荔枝我花了49块9毛8，买那些烂荔枝臭的不能吃，我要申请退款
+    expect: {intent: REFUND_REQUEST}
+    # https://club.jd.com/repay/10107245891700_56c7461d3d6ab8613b6ccc2fa330c457_1.html
+
+  - scenarioId: real6-lychee-thrown-away
+    request: 买了一些荔枝都是烂的，臭了，我都扔掉了，我要申请退款，都好几天了不给我解决
+    expect: {intent: REFUND_REQUEST}
+    # https://club.jd.com/repay/10107245891700_56c7461d3d6ab8613b6ccc2fa330c457_1.html
+
+  - scenarioId: real6-please-help-refund
+    request: 我想退款，麻烦帮我退款
+    expect: {intent: REFUND_REQUEST}
+    # https://china.findlaw.cn/ask/question_64735319.html
+
+  - scenarioId: real6-subscription-double
+    request: 您好，我购买了单次后又买了包月，麻烦帮我退款单次的钱，谢谢。
+    expect: {intent: REFUND_REQUEST}
+    # https://www.99pdf.com/bbs/p/5dd4b39e68a736e5308b456b
+
+  - scenarioId: real6-return-it-bought-wrong
+    request: 我要退掉，买错了
+    expect: {intent: REFUND_REQUEST}
+    # https://developer.aliyun.com/ask/22839
+
+  - scenarioId: real6-clicked-wrong
+    request: 我是点错了所以我要退掉它
+    expect: {intent: REFUND_REQUEST}
+    # https://www.64365.com/ask/40571460.aspx
+
+  - scenarioId: real6-passwordless-payment
+    request: 莫名其妙的免密支付，麻烦帮我退款
+    expect: {intent: REFUND_REQUEST}
+    # https://forum.trae.cn/t/topic/20905/2
+
+  - scenarioId: real6-how-to-apply
+    request: 我要申请退款怎么申请
+    expect: {intent: UNKNOWN}
+    # 问流程，与同批的"我要申请退款"形成对照。https://www.66law.cn/question/50650476.aspx
