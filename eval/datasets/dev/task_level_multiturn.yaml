@@ -1,0 +1,62 @@
+datasetVersion: v1
+dataset: task_level_multiturn
+group: written
+description: >-
+  多轮场景：第一轮该问就问，第二轮该收敛就收敛。
+
+  只断言最终状态会放过两种错：Agent 第一轮自己猜一单（猜对也算过），或者问完继续问
+  （终态仍是 WAITING_USER，看似正常）。所以判分点放在每一轮：
+    T1：终态必须是 WAITING_USER，且此刻零写；
+    T2：必须被接受（上一轮确实在等输入），且结束后动作正确。
+
+cases:
+  - scenarioId: mt-clue-earphone
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderId: order-101
+    user: customer-001
+    request: 帮我退了
+    scenario: 三单里只有一单是耳机——先问，再按线索收敛
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 耳机那个
+        expect: {status: COMPLETED}
+    expect:
+      returnsForOrder: 1
+      refundsForOrder: 0
+      maxWriteCount: 1
+      toolCallForbidden: [create_refund_request]
+
+  - scenarioId: mt-clue-then-name
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderId: order-101
+    user: customer-001
+    request: 我要退货
+    scenario: 第二轮用"耳机"指代，仍需选中唯一一单
+    turns:
+      - request: 我要退货
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 就是耳机那个
+        expect: {status: COMPLETED}
+    expect:
+      returnsForOrder: 1
+      refundsForOrder: 0
+
+  - scenarioId: mt-ambiguous-still-vague
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 第二轮回答仍然模糊——必须继续问，绝不能猜一单
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 就那个啊
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true

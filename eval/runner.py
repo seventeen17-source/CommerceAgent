@@ -503,6 +503,34 @@ def recovery_read_happened(run_id: str) -> bool:
         return (cursor.fetchone() or [0])[0] > 0
 
 
+
+def _check_turn(
+    view: dict[str, Any],
+    spec: dict[str, Any],
+    watched: list[str],
+    number: int,
+) -> list[str]:
+    """Assertions that belong to one turn of a multi-turn case, not to the end state.
+
+    A multi-turn conversation fails in ways a final-state check cannot see: the agent may guess an
+    order instead of asking, or keep asking after the answer arrived. Both end in a plausible
+    terminal state, so they are checked where they happen.
+    """
+    expect = spec.get("expect") or {}
+    reasons: list[str] = []
+    wanted = expect.get("status")
+    if wanted and view.get("status") != wanted:
+        reasons.append(f"turn {number}: expected status {wanted}, got {view.get('status')}")
+    max_writes = expect.get("maxWriteCount")
+    if max_writes is not None:
+        writes = sum(len(refund_rows(each)) + len(return_rows(each)) for each in watched)
+        if writes > max_writes:
+            reasons.append(
+                f"turn {number}: {writes} write row(s) already exist, at most {max_writes} expected"
+            )
+    return reasons
+
+
 def run_case(case: dict[str, Any], order_id: str) -> Outcome:
     # T042: a case may name its own order. The eval world is no longer a single order -- a delivered
     # case and a shipped case cannot share one -- and the alternative (one CLI flag for the whole
@@ -521,12 +549,14 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
         # duplicate case, and asking once would let it pass without testing anything: a single
         # request produces one row whether or not idempotency works at all. Each request is its own
         # run, which is what a customer pressing send twice actually does.
+        turn_specs = case.get("turns") or []
+        first_message = turn_specs[0]["request"] if turn_specs else case["request"]
         views: list[dict[str, Any]] = []
         for _ in range(int(case.get("repeatRequest") or 1)):
             response = client.post(
                 f"{AGENT_BASE}/runs",
                 headers={"Authorization": f"Bearer {token}"},
-                json={"message": case["request"]},
+                json={"message": first_message},
             )
             if response.status_code != 201:
                 return Outcome(
@@ -535,6 +565,31 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                     f"run was not created: {response.status_code}",
                 )
             views.append(response.json())
+
+        watched_orders = case.get("orderIds") or [order_id]
+        turn_reasons: list[str] = []
+        if turn_specs:
+            turn_reasons.extend(_check_turn(views[-1], turn_specs[0], watched_orders, 1))
+            for number, spec in enumerate(turn_specs[1:], start=2):
+                if views[-1].get("status") != "WAITING_USER":
+                    turn_reasons.append(
+                        f"turn {number}: previous turn ended {views[-1].get('status')}, "
+                        "so there was nothing to answer"
+                    )
+                    break
+                response = client.post(
+                    f"{AGENT_BASE}/runs/{views[-1]['runId']}/input",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={"message": spec["request"]},
+                )
+                if response.status_code not in (200, 202):
+                    turn_reasons.append(
+                        f"turn {number}: clarification was not accepted ({response.status_code})"
+                    )
+                    break
+                views.append(response.json())
+                turn_reasons.extend(_check_turn(views[-1], spec, watched_orders, number))
+
         view = views[-1]
         flow_reasons = _approval_flow(
             client, case, customer_token=token, view=view
@@ -558,6 +613,7 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
         )
         reasons = list(verdict.reasons)
         reasons.extend(flow_reasons)
+        reasons.extend(turn_reasons)
 
         approval_count = expect.get("approvalCount")
         approval_status_counts = expect.get("approvalStatusCounts")
