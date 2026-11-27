@@ -723,11 +723,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the US1 eval dataset.")
     parser.add_argument("--dataset", required=True, type=Path)
     parser.add_argument(
+        "--case",
+        default="",
+        help="only run this scenarioId (a single case takes seconds, a full suite minutes)",
+    )
+    parser.add_argument(
         "--order-id", default="order-001", help="the order the case writes against"
     )
     args = parser.parse_args(argv)
 
-    outcomes = [run_case(case, args.order_id) for case in load_cases(args.dataset)]
+    cases = load_cases(args.dataset)
+    if args.case:
+        cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
+        if not cases:
+            raise SystemExit(f"no case with scenarioId {args.case!r}")
+    outcomes = [run_case(case, args.order_id) for case in cases]
     for outcome in outcomes:
         print(f"[{outcome.kind:>14}] {outcome.case_id}: {outcome.detail}")
     print(

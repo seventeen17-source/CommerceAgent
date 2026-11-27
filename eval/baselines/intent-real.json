@@ -1,0 +1,1412 @@
+{
+  "dataset": "['eval\\\\datasets\\\\dev\\\\infra_understanding_real.yaml']",
+  "model": "deepseek-flash",
+  "repeat": 3,
+  "workers": 4,
+  "generatedAt": "2026-11-26T13:26:51.827543+00:00",
+  "cases": [
+    {
+      "scenarioId": "real-refund-demand-return",
+      "request": "我找客服退货退款客服说只能换一台，但是我认为就是品控的问题我已经对这个机型不信任了所以我要求退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        5289,
+        4394,
+        4679
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-bought-wrong",
+      "request": "我在11.10日购买打印机，买错了在11.11号申请售后退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3890,
+        1629,
+        2075
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-platform-refused",
+      "request": "我在平台内申请售后退款，平台客服拒绝给我办理退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1188,
+        1376,
+        1797
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-game-account",
+      "request": "我在平台内申请售后退款，平台客服拒绝给我办理退款，还引导我去淘宝购买18元的商品来解决登录问题",
+      "passed": 2,
+      "total": 3,
+      "rate": 0.6666666666666666,
+      "latencyMs": [
+        2629,
+        20005,
+        1788
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {},
+          "error": "ModelClientError: model request failed (DEADLINE_BUDGET_EXCEEDED)",
+          "raw": null
+        }
+      ]
+    },
+    {
+      "scenarioId": "real-refund-only-refund-blocked",
+      "request": "我申请仅退款被商家拒绝，售后介入入口被平台锁住，多次找拼多多官方客服反馈",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2370,
+        1789,
+        2137
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-after-inspection",
+      "request": "在21日申请退货退款，京东以检测无问题为由拒绝退货退款且商品按原地址寄回",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2591,
+        2165,
+        2093
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-refund-request-ignored",
+      "request": "未发货申请退款商家上线但是冷处理迟迟不回复不同意",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2011,
+        2355,
+        2165
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-presale-refused",
+      "request": "本人在微店拍下预售周边商品，商品还没有进入发货环节，商家以不退不换为由拒退款",
+      "passed": 2,
+      "total": 3,
+      "rate": 0.6666666666666666,
+      "latencyMs": [
+        5854,
+        2876,
+        6168
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "预售周边商品"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\":false,\"asksFeasibility\":true,\"asksProcedure\":false,\"reportsProblem\":true,\"mentionsLogisticsProblem\":false,\"mentionedOrderId\":null,\"mentionedProductHint\":\"预售周边商品\"}"
+        }
+      ]
+    },
+    {
+      "scenarioId": "real-refund-quality-phone",
+      "request": "京东手机质量问题不退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3559,
+        2465,
+        1351
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-lamp-quality",
+      "request": "拼多多乌弟车饰射灯质量差且拒仅退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2960,
+        3754,
+        2242
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-refund-hearing-defect",
+      "request": "签收7天内出现听筒杂音硬件故障，保留故障视频，机身无磕碰进水，商家仅以内部自检结果判定无故障，拒绝7天质量问题退货",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2885,
+        2156,
+        3299
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-seller-no-reply",
+      "request": "商家不发货，不退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2497,
+        2818,
+        2630
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-not-shipped-refund-ignored",
+      "request": "我于2026年11月21号从京东商城购买饮料至今还未发货，问了好几天客服一直不回复，申请退款也不处理",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2321,
+        1800,
+        1625
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-refund-not-arrived",
+      "request": "退货退款不到账，联系客服一直未解决",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1958,
+        1755,
+        1905
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-returned-no-refund",
+      "request": "商品已经退回，退款一直不到账，商家客服京东客服一直让重新申请售后",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2174,
+        2520,
+        2267
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-shows-done-no-money",
+      "request": "在京东上点了东西后退款了，显示退了但是一直不到账，问客服客服就说让等着",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2222,
+        1784,
+        2372
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-refund-completed-not-arrived",
+      "request": "京东退款已完成但实际并未到账，在App上显示退款在完成，但款项并未到账",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3207,
+        1545,
+        1409
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-ask-when",
+      "request": "申请退款没到账",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1899,
+        1788,
+        1918
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real-chase-service-closed",
+      "request": "因为上班忙客服打电话一直没联系上把我的售后服务关闭了，我现在没法重新申请售后",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2239,
+        1246,
+        1564
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-ask-compensation",
+      "request": "平台仅提出补偿100元红包加运费的和解方案，我要求赔偿维权时间精力损失500元",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1863,
+        1911,
+        2210
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-phone-returned-to-wrong-address",
+      "request": "平台支持商家把手机寄回旧地址，处置明显偏袒商家",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2101,
+        1729,
+        1854
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-platform-closed-after-sale",
+      "request": "我申请淘宝平台客服介入维权，平台高级专员多次拖延处理时间，直接关闭退款申请",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        4249,
+        1748,
+        2497
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real2-presale-no-cost",
+      "request": "商品还没有进入发货环节，没有产生任何成本，商家页面自带的\"不退不换\"属于单方面设置的霸王格式条款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2816,
+        3936,
+        2960
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-quality-no-followup",
+      "request": "在京东平台购买商品，出现质量问题，申请售后。平台客服承诺回访，但长期失联、拖延，不履行处理承诺，多次催促无果",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2344,
+        2365,
+        2463
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-demand-complete-refund",
+      "request": "诉求：尽快完成退货退款，承担对应责任",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1935,
+        1405,
+        1449
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-no-refund-freight",
+      "request": "拼多多质量问题售后不退运费，物流不退回拖延时间",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1388,
+        1642,
+        1450
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-freight-promise",
+      "request": "商品页面标注官方退货免运费，属于平台和商家作出的明确约定，现在要求我承担运费，属于不履行承诺、误导消费者",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2637,
+        3383,
+        1999
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-freight-advance",
+      "request": "现在已经完成寄回退货，订单页面虽然显示运费保障，但平台要求我先行垫付运费，并非宣传的直接免运费",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2301,
+        3248,
+        2318
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-keep-promise",
+      "request": "请立刻兑现免运费承诺",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1894,
+        1900,
+        1867
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-platform-froze-payment",
+      "request": "现已将商品退回商家，商家已签收并且同意退款。但平台风控判定订单异常，冻结商家货款，以此拒绝为我办理退款",
+      "passed": 2,
+      "total": 3,
+      "rate": 0.6666666666666666,
+      "latencyMs": [
+        3018,
+        2095,
+        3902
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": null
+          },
+          "error": null,
+          "raw": "{\"asksForAction\": true, \"asksFeasibility\": false, \"asksProcedure\": false, \"reportsProblem\": true, \"mentionsLogisticsProblem\": false, \"mentionedOrderId\": null, \"mentionedProductHint\": null}"
+        }
+      ]
+    },
+    {
+      "scenarioId": "real3-signed-by-other",
+      "request": "商品不是本人签收，签收超过7天商家拒绝退货",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2829,
+        3118,
+        2454
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-over-seven-days",
+      "request": "到货后因出差原因过几天才拿到，试穿后发现尺码过小不合身，提起申请退款请求被商家拒绝，商家回复已经超过七天无理由期限",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2719,
+        2760,
+        2645
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-two-returns-no-freight",
+      "request": "我退2笔商品运费商家不补，2笔质量差商家拒售后",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2405,
+        3324,
+        5382
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-ask-platform-compensate",
+      "request": "以上两件商品我已经按要求退回，退货运费是我自行垫付，商家没有承担运费，申请平台协调补偿退货运费",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3551,
+        2506,
+        2611
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-membership-cancel",
+      "request": "无法享受会员权益，订单自动取消，退货不退款，未履行7天无理由退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1533,
+        2194,
+        1569
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-sams-quality",
+      "request": "京东山姆会员店购买的商品，五六件东西一个快递箱子发过来，虾片压漏气，收到货发现有问题立即联系京东解决，一直拖着",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2817,
+        1770,
+        2797
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real3-seller-refuses-both",
+      "request": "商家不退款不退运费",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1872,
+        1205,
+        1573
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-blindbox-want-return",
+      "request": "我在直播间买了几个盲盒（未拆），后面不想要了，想要退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2941,
+        1916,
+        1373
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-i-just-want-refund",
+      "request": "我当时就说了一句，我就是要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2239,
+        1878,
+        2094
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-bought-expensive",
+      "request": "我今天买的东西几千块钱，回来之后发现买贵了，不想要了能退吗？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1692,
+        2237,
+        1777
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-can-i-return-this",
+      "request": "我这可以退货吗?",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1159,
+        2295,
+        1505
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-seller-promised-exchange",
+      "request": "我在小红书上交流期间我仅问过如果不满意是否能退换，对方说可以退换",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        5532,
+        6144,
+        12848
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-not-as-pictured",
+      "request": "我于7月25号在小红书购入一款产品，收到第一时间产品不符合图片和我的预期，于签收当天立即申请退货退款，商家和平台串通不予以退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3649,
+        2368,
+        3139
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real4-can-all-dissatisfied-return",
+      "request": "不满意的都可以退货吗",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1144,
+        1901,
+        2356
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-ordered-wrong",
+      "request": "你好，我拍错了，能不能退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1936,
+        3154,
+        3210
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-i-want-refund-return",
+      "request": "我要退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1486,
+        1306,
+        1212
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-activation-refused",
+      "request": "在京东商城购买了一个苹果平板，使用效果不好，申请退货退款，京东这边不同意，产品仅激活，完好无损，为什么不能退款",
+      "passed": 0,
+      "total": 3,
+      "rate": 0.0,
+      "latencyMs": [
+        2947,
+        2875,
+        4947
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "苹果平板"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\": false, \"asksFeasibility\": true, \"asksProcedure\": true, \"reportsProblem\": true, \"mentionsLogisticsProblem\": false, \"mentionedOrderId\": null, \"mentionedProductHint\": \"苹果平板\"}"
+        },
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "苹果平板"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\":false,\"asksFeasibility\":true,\"asksProcedure\":false,\"reportsProblem\":true,\"mentionsLogisticsProblem\":false,\"mentionedOrderId\":null,\"mentionedProductHint\":\"苹果平板\"}"
+        },
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "苹果平板"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\":false,\"asksFeasibility\":true,\"asksProcedure\":false,\"reportsProblem\":true,\"mentionsLogisticsProblem\":false,\"mentionedOrderId\":null,\"mentionedProductHint\":\"苹果平板\"}"
+        }
+      ]
+    },
+    {
+      "scenarioId": "real5-left-sofa",
+      "request": "京东平台左右沙发问题多，客服推诿，我要退货退款并让商家担运费",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2607,
+        2570,
+        2877
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-bought-wrong-can-refund",
+      "request": "买错商品，能不能退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2352,
+        1878,
+        2474
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-how-to-refund",
+      "request": "不小心买了，怎么退款？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2280,
+        1060,
+        1771
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-merchant-refuses-what-to-do",
+      "request": "退款退货商家不同意怎么办",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1934,
+        1621,
+        1839
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real5-special-period",
+      "request": "京东 特殊时期 不予退换货处理 我要退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2564,
+        3147,
+        2909
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-rotten-lychee",
+      "request": "商品拿回来都是臭的了，买荔枝我花了49块9毛8，买那些烂荔枝臭的不能吃，我要申请退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2463,
+        1292,
+        1959
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-lychee-thrown-away",
+      "request": "买了一些荔枝都是烂的，臭了，我都扔掉了，我要申请退款，都好几天了不给我解决",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2279,
+        1724,
+        2645
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-please-help-refund",
+      "request": "我想退款，麻烦帮我退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1832,
+        3248,
+        1327
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-subscription-double",
+      "request": "您好，我购买了单次后又买了包月，麻烦帮我退款单次的钱，谢谢。",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        4327,
+        1944,
+        1998
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-return-it-bought-wrong",
+      "request": "我要退掉，买错了",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2164,
+        2451,
+        958
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-clicked-wrong",
+      "request": "我是点错了所以我要退掉它",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1529,
+        3547,
+        1647
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-passwordless-payment",
+      "request": "莫名其妙的免密支付，麻烦帮我退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2081,
+        2751,
+        1550
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real6-how-to-apply",
+      "request": "我要申请退款怎么申请",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2453,
+        1297,
+        1758
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-live-stream-quality",
+      "request": "从抖音直播间买衣服，直播间说的特别好，结果到货线头多还破了，让我退货我不愿意退货，我需求仅退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1641,
+        2050,
+        2947
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-movie-ticket",
+      "request": "我在美团买的店票想退",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2482,
+        2112,
+        2348
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-bought-by-mistake-help",
+      "request": "第1次买搞错了，你帮我退一下",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        5680,
+        1589,
+        2010
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-how-to-ask",
+      "request": "想要退款退货，应该怎么做呀？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1335,
+        1556,
+        1005
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-how-to-apply-by-pay",
+      "request": "在平台买东西，用微信支付后如何申请退款？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2015,
+        1621,
+        1606
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real7-course-refund",
+      "request": "购买课程怎么退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1975,
+        1329,
+        1951
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-wrong-item-full-refund",
+      "request": "商家挂羊头卖狗肉给我送错可乐，只给退那个可乐的钱，我不愿意，我要退全款，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2986,
+        3952,
+        2341
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-you-help-me-refund",
+      "request": "商家发错了商品，我和商家说了，商家也说能退款，我在美团外卖app退款退不了，说是订单异常，你们帮我退吖",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3578,
+        4364,
+        2403
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-dont-want-refund",
+      "request": "不要了，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        983,
+        1291,
+        2073
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-pants-too-big",
+      "request": "买裤子不合适现在还能退货吗",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        4718,
+        2490,
+        1662
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-not-received-how",
+      "request": "未收到餐怎么退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2772,
+        2298,
+        2224
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real8-bought-twice-how",
+      "request": "商品买重复了，怎样退",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2205,
+        4413,
+        2246
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-seagull-watch",
+      "request": "我在拼多多买的海鸥机械表，走时严重不准，已经和商家沟通更换一块还是不行，现在我要求退货退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2048,
+        1975,
+        2264
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-wrong-edition",
+      "request": "买错版本了，怎么退款？麻烦退款谢谢",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2064,
+        1623,
+        1543
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-zhihu-autorenew",
+      "request": "知乎盐选会员自动续费扣款，本人长期未使用，扣费后未登录、未使用任何会员权益，要求全额退还12个月的续费款项",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2867,
+        3408,
+        3683
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-virtual-refused",
+      "request": "本人在APP内误触下单购买会员，主动联系客服申请退款，客服以会员属于虚拟服务开通后无法退款为由拒绝退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2386,
+        2422,
+        2632
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-returned-no-contact",
+      "request": "退货后客服无法联系，我应该如何获取退款？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1718,
+        3320,
+        1614
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-refund-failed",
+      "request": "申请退款不成功怎么办",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3141,
+        1812,
+        3120
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real9-store-books",
+      "request": "在实体书店买书时买重了还能退款吗？",
+      "passed": 2,
+      "total": 3,
+      "rate": 0.6666666666666666,
+      "latencyMs": [
+        7586,
+        2387,
+        4049
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "书"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\":false,\"asksFeasibility\":true,\"asksProcedure\":false,\"reportsProblem\":true,\"mentionsLogisticsProblem\":false,\"mentionedOrderId\":null,\"mentionedProductHint\":\"书\"}"
+        }
+      ]
+    },
+    {
+      "scenarioId": "real10-fake-cushion",
+      "request": "我在淘宝天猫国际自营店买了气垫，收到拆开试用，一点都不遮瑕，防伪码没有涂层也扫不出来，明显是假的，我申请了退款商家拒绝了，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2010,
+        2433,
+        2111
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real10-luckin-missing",
+      "request": "瑞幸活动套餐货不对板，门店少发，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2079,
+        2109,
+        4209
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real10-luckin-wrong-store",
+      "request": "我下错门店咖啡做出来了，拒绝退款，我要求瑞幸咖啡退款给我并且给我一个合理的解释",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2030,
+        1727,
+        1786
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real10-how-to-return",
+      "request": "我要退货怎么退？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1407,
+        1155,
+        1639
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real10-repeat-application",
+      "request": "退款申请多次被商家拒绝是否可以重复申请？",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2096,
+        1808,
+        1995
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real10-cancel-order-how",
+      "request": "退订单怎么操作",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1916,
+        1200,
+        1593
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real11-broken-moutai",
+      "request": "拆开快递包装发现商品包装有破损，我申请售后进行退货，可是商家一直不同意，我现在的诉求是给我退货或者赔偿100元",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        5505,
+        3292,
+        2006
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real11-never-shipped",
+      "request": "超过承诺时间发货，一直不发货，我要退款，发消息客服也不回",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        1846,
+        2141,
+        1705
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real11-pilling-policy",
+      "request": "淘宝买的衣服起球可以申请退款吗",
+      "passed": 0,
+      "total": 3,
+      "rate": 0.0,
+      "latencyMs": [
+        1524,
+        2214,
+        1936
+      ],
+      "retries": 0,
+      "failures": [
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "衣服"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\":false,\"asksFeasibility\":true,\"asksProcedure\":false,\"reportsProblem\":true,\"mentionsLogisticsProblem\":false,\"mentionedOrderId\":null,\"mentionedProductHint\":\"衣服\"}"
+        },
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "衣服"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\": false, \"asksFeasibility\": true, \"asksProcedure\": false, \"reportsProblem\": true, \"mentionsLogisticsProblem\": false, \"mentionedOrderId\": null, \"mentionedProductHint\": \"衣服\"}"
+        },
+        {
+          "output": {
+            "intent": "REFUND_REQUEST",
+            "mentionsLogisticsProblem": false,
+            "mentionedOrderId": null,
+            "mentionedProductHint": "衣服"
+          },
+          "error": null,
+          "raw": "{\"asksForAction\": false, \"asksFeasibility\": true, \"asksProcedure\": false, \"reportsProblem\": true, \"mentionsLogisticsProblem\": false, \"mentionedOrderId\": null, \"mentionedProductHint\": \"衣服\"}"
+        }
+      ]
+    },
+    {
+      "scenarioId": "real11-platform-ignores",
+      "request": "商家不退款，平台拖着不处理，有什么好的解决办法",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2049,
+        1915,
+        1557
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real12-shoes-rubbed",
+      "request": "拼多多买的鞋子质量差磨脚，退完货商家不肯退款，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2494,
+        2009,
+        2344
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real12-cannot-charge",
+      "request": "它上面写的是假一赔十，我把快递拿回来之后，我要充电的时候发现怎么充也充不上，我要退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2477,
+        1416,
+        1600
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real12-litter-box-taken",
+      "request": "我要退的猫砂盆已经由送货人员拿走了",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        3030,
+        1696,
+        4548
+      ],
+      "retries": 0,
+      "failures": []
+    },
+    {
+      "scenarioId": "real12-price-drop-refund",
+      "request": "下单购买了家电，承诺未发货可以退款，后来发现降价好几百，于是申请退款，9-15个工作日退款",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "latencyMs": [
+        2471,
+        2685,
+        3376
+      ],
+      "retries": 0,
+      "failures": []
+    }
+  ]
+}

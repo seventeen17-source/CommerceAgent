@@ -1,0 +1,108 @@
+# CI: what has to be true before a change can land.
+#
+# Three jobs, in increasing cost:
+#   static      - formatting, lint, types, unit tests        (~1 min, no network, no services)
+#   eval-hygiene- the eval datasets themselves are valid     (~10 s, no network)
+#   eval-gate   - a real model run compared to a baseline    (only when a key is configured)
+#
+# The gate job is skipped rather than failed when no model key is present: a fork or a secret-less
+# checkout cannot call the provider, and a red build that nobody can fix trains people to ignore
+# red builds - which is worse than not running it.
+
+name: CI
+
+on:
+  push:
+    branches: [main, dev/002-commerce-after-sales-mvp]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: static checks and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" || pip install -e .
+          pip install ruff mypy pytest pytest-asyncio
+      - name: format
+        run: ruff format --check .
+      - name: lint
+        run: ruff check .
+      - name: types
+        run: mypy app
+      - name: unit tests
+        run: pytest -q tests/unit
+
+  eval-hygiene:
+    name: eval datasets are well-formed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml pytest
+      - name: dataset tests
+        run: pytest -q eval/tests
+      - name: every scenario id is unique
+        run: |
+          python - <<'PY'
+          import pathlib, sys, yaml
+          bad = []
+          for path in pathlib.Path("eval/datasets").rglob("*.yaml"):
+              seen = set()
+              for case in (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("cases") or []:
+                  sid = case.get("scenarioId")
+                  if sid in seen:
+                      bad.append(f"{path.name}: duplicate scenarioId {sid}")
+                  seen.add(sid)
+          print("\n".join(bad) or "all scenario ids unique")
+          sys.exit(1 if bad else 0)
+          PY
+
+  eval-gate:
+    name: eval against baseline
+    runs-on: ubuntu-latest
+    needs: eval-hygiene
+    if: ${{ secrets.MODEL_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ./agent-service httpx pydantic pydantic-settings pyyaml
+      - name: run the understanding suite on the real corpus
+        env:
+          MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          MODEL_NAME: ${{ vars.MODEL_NAME || 'deepseek-flash' }}
+        run: |
+          python eval/stability/understanding.py \
+            --dataset eval/datasets/dev/infra_understanding_real.yaml \
+            --repeat 1 --workers 4 --no-persist \
+            --out eval/reports/ci-current.json
+      - name: gate
+        run: |
+          python eval/tools/gate.py \
+            --baseline eval/baselines/intent-real.json \
+            --current eval/reports/ci-current.json \
+            --max-drop 2.0
+      - name: keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: eval/reports/ci-current.json
