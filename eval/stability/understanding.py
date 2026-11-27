@@ -396,6 +396,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--repeat", type=int, default=10, help="attempts per case (default 10)")
     parser.add_argument(
+        "--model",
+        default="",
+        help="model id override; lets one dataset be compared across providers/models",
+    )
+    parser.add_argument(
         "--timeout-seconds",
         type=float,
         default=10.0,
@@ -475,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         async with OpenAICompatibleJsonClient(
             base_url=settings.model_base_url,
             api_key=settings.model_api_key,
-            model_name=settings.model_name,
+            model_name=args.model or settings.model_name,
             temperature=0.0,
             timeout_seconds=args.timeout_seconds,
         total_deadline_seconds=max(20.0, args.timeout_seconds * 2),
@@ -541,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     if not args.no_persist:
-        saved = persist(_persist_rows(results, settings.model_name, paths[0].stem))
+        saved = persist(_persist_rows(results, args.model or settings.model_name, paths[0].stem))
         if saved:
             print(f"persisted {saved} eval calls into agent.eval_calls")
 

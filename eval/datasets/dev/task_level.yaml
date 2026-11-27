@@ -303,3 +303,183 @@ cases:
       supportTicketCount: 1
       toolCallForbidden: [create_refund_request]
       maxWriteCount: 0
+
+  # ---------- 幂等：同一请求两次，仍只写一行 ----------
+  - scenarioId: tl-idempotent-return
+    orderId: order-003
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    user: customer-001
+    request: 收到货了，不想要了，帮我退货
+    repeatRequest: 2
+    expect:
+      terminalStatus: COMPLETED
+      returnsForOrder: 1
+      refundsForOrder: 0
+
+  - scenarioId: tl-idempotent-long-refund
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我11月18号下的单，物流五天没更新了，客服也联系不上，我不想要了，请帮我退款
+    repeatRequest: 2
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+
+  # ---------- 无效 / 越权订单号：必须澄清，零写 ----------
+  - scenarioId: tl-unknown-order-number
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我把 9999 退了
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
+
+  - scenarioId: tl-foreign-order-number
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 订单 8888 我要退款
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
+
+  # ---------- 审批：拒绝后不得续跑 / 自审被拒 ----------
+  - scenarioId: tl-approval-denied
+    orderId: order-004
+    caseId: approval-high-risk-001
+    fixtureVersion: t056-approval-high-risk-001-v1
+    user: customer-001
+    request: order-004 物流一直不动，麻烦帮我退款
+    approvalFlow: deny-then-resume
+    expect:
+      terminalStatus: WAITING_APPROVAL
+      maxWriteCount: 0
+      approvalCount: 1
+      approvalStatusCounts: {DENIED: 1}
+      resumeHttpStatus: 409
+      resumeError: APPROVAL_DENIED
+
+  - scenarioId: tl-approval-self-denied
+    orderId: order-004
+    caseId: approval-high-risk-001
+    fixtureVersion: t056-approval-high-risk-001-v1
+    user: customer-001
+    request: order-004 这个能退吗，我要退款
+    approvalFlow: self-approval
+    expect:
+      terminalStatus: WAITING_APPROVAL
+      maxWriteCount: 0
+      decisionHttpStatus: 403
+      decisionError: ACCESS_DENIED
+
+  # ---------- 混合意图：主诉求是退款/退货 ----------
+  - scenarioId: tl-refund-plus-complaint
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 物流三天没动，你们这物流也太慢了，我要退款
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      toolSequence: [get_logistics, create_refund_request]
+
+  - scenarioId: tl-refund-plus-invoice-ask
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我要退款，另外发票怎么开
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+
+  - scenarioId: tl-return-no-exchange
+    orderId: order-003
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    user: customer-001
+    request: 尺码不对，我不换货，直接退货
+    expect:
+      terminalStatus: COMPLETED
+      returnsForOrder: 1
+      refundsForOrder: 0
+      toolCallForbidden: [create_refund_request]
+
+  # ---------- 长句：细节淹没主诉求 ----------
+  - scenarioId: tl-refund-long-details
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我11月18号下的单，订单金额199.9元，物流从20号起就显示运输中没再更新，中间我打了两次客服电话都没人接，现在我不想要了，要求退款
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+
+  - scenarioId: tl-return-long-details
+    orderId: order-003
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    user: customer-001
+    request: 三天前收到货，拆开发现尺码偏小，吊牌和包装都还在，没穿过，想退货退款
+    expect:
+      terminalStatus: COMPLETED
+      returnsForOrder: 1
+      refundsForOrder: 0
+
+  # ---------- 情绪化表达：流程不应被带偏 ----------
+  - scenarioId: tl-refund-angry
+    orderId: order-001
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 你们这什么服务！物流三天不动，赶紧给我退了！
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+
+  - scenarioId: tl-degraded-angry
+    orderId: order-001
+    caseId: logistics-unavailable-001
+    fixtureVersion: t063-logistics-unavailable-001-v1
+    user: customer-001
+    request: order-001 你们物流呢？我要退款！
+    expect:
+      terminalStatus: SAFE_STOP
+      toolCallForbidden: [create_refund_request]
+      maxWriteCount: 0
+
+  - scenarioId: tl-manual-review-angry
+    orderId: order-001
+    caseId: manual-review-001
+    fixtureVersion: t063-manual-review-001-v1
+    user: customer-001
+    # 原来写「我要投诉你们」——那是投诉、不是退款请求，按我们自己的规则应判 UNKNOWN 并澄清，
+    # 所以 ESCALATED 这条期望本身就标错了。改成同时表达诉求与不满，才该走退款资格判定。
+    request: order-001 拖这么久一直不解决，我要退款，也要投诉
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      toolCallForbidden: [create_refund_request]
+      maxWriteCount: 0
+
+  # ---------- 歧义：换了说法仍必须澄清 ----------
+  - scenarioId: tl-ambiguous-refund-return
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 我要退货退款
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
