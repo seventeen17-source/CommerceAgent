@@ -1,0 +1,199 @@
+# Tasks: Agent Eval Context & Metering
+
+**Input**: Design documents from `specs/003-agent-eval-context/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: 本 feature 以可复现 Eval / 计量验收为主，关键路径必须带自动化测试。
+
+**Organization**: 按 User Story 分组；编号从 **T110** 起（接续 002 口头 Infra 序列，以本文件为准）。
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**：可并行（不同文件、无未完成依赖）
+- **[Story]**：US1…US5 对应 spec 用户故事
+- 描述中含确切路径
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: 分支与文档入口对齐，不改业务代码
+
+- [x] T110 Confirm branch tip vs `origin/dev/002-commerce-after-sales-mvp`；决定是否先合入 `feat/operator-run-read`（T096/T098）后再改计量 —— **2026-11-30 用户决定先合**：本地 dev fast-forward 至 `fbfa1b6`，本分支变基其上；尚未推送
+- [ ] T111 [P] 在 `docs/devlog/YYYY-MM-DD.md` 记录 003 立项、四项拍板与代码缺口证据
+- [ ] T112 [P] 更新 `eval/datasets/dev/manifest.json` 注释/索引说明：后续 case 形状见 `contracts/eval-case-shape.md`（尚不扩样本）
+
+---
+
+## Phase 2: Foundational
+
+**Purpose**: 所有故事共用的计量与记录模型骨架（先能存，再接线）
+
+**⚠️ CRITICAL**: US1 实现前完成本阶段
+
+- [ ] T113 定义 `ModelCallRecord`（或等价）与写入接口于 `agent-service/app/trace/`（对齐 `data-model.md`）
+- [ ] T114 [P] 若需新表/新列：Flyway migration 落在 `commerce-backend/src/main/resources/db/migration/`（仅 agent schema 变更时按既有 migration 归属执行）
+- [ ] T115 [P] 扩展 `agent-service/app/llm/openai_compatible.py`：解析 provider `usage`，失败路径有类型化错误且不丢调用关联
+- [ ] T116 单元测试：假 HTTP 响应带/不带 usage → `agent-service/tests/unit/test_openai_compatible_usage.py`
+
+**Checkpoint**: client 能返回 usage；store 能写 ModelCallRecord（可先不接主链）
+
+---
+
+## Phase 3: US1 — Metering & observability (P1) 🎯 MVP
+
+**Goal**: 每次模型调用有脱敏摘要、token、耗时；Run 级 token 累加；可对齐工具时间线
+
+**Independent Test**: 一条成功退款 Run，不看源码能复述模型调用次数与总 token
+
+### Tests
+
+- [ ] T117 [P] [US1] 单测：usage 累加到 run 投影列（`agent-service/tests/unit/`）
+- [ ] T118 [P] [US1] 集成测：真库写入 ModelCallRecord 并可按 `run_id` 列出（`agent-service/tests/integration/`）
+
+### Implementation
+
+- [ ] T119 [US1] 在 `drive_graph` / 理解与证据路由调用点记录 ModelCallRecord（`agent-service/app/agent/`）
+- [ ] T120 [US1] 成功调用后累加 `agent.agent_runs.input_tokens` / `output_tokens`（`agent-service/app/trace/store.py`）
+- [ ] T121 [P] [US1] 可选：Langfuse generation 关联 `external_trace_id`（失败不得阻断主链）
+- [ ] T122 [US1] 按 `contracts/metering-and-turns.md` 判断是否升 `agent-api` 版本；若对外暴露计量字段则同步契约与测试
+- [ ] T123 [US1] 用 Flow Playground 或脚本跑 1 条 live 路径，按 `quickstart.md` P1 勾验收
+
+**Checkpoint**: SC-001 可局部验证；MVP 可演示
+
+---
+
+## Phase 4: US2 — Scalable eval (P2)
+
+**Goal**: 夹具实例隔离；Inspect 接入；repeat / 多轮 case 形状；infra 分桶；结果可 diff
+
+**Independent Test**: 两世界串行各 3 次；互不串基线；infra 失败不计入通过率
+
+### Tests
+
+- [ ] T124 [P] [US2] Java：实例隔离 reset 不清理他实例订单/规则命名空间（`commerce-backend/.../fixture/` + 集成测）
+- [ ] T125 [P] [US2] Python：scorer/result 聚合区分 `infrastructure`（`eval/tests/`）
+
+### Implementation
+
+- [ ] T126 [US2] 改造 `FixtureLoader` / registry：按 `instanceKey` 或资源 id 列表清理与播种（禁止默认可并行的整表删规则）
+- [ ] T127 [US2] 扩展数据集形状（`turns` / `repeat` / `fixture.instanceKey`）于 `eval/datasets/dev/` 至少 2 个样例
+- [ ] T128 [US2] 按 `contracts/eval-adapter.md` 实现 Inspect Task/Solver/Scorer：`FixtureEnv.reset` → `AgentUnderTest.run_attempt`（`/runs` + 可选 `/input`）→ `BusinessStateScorer`；隔离完成前强制串行
+- [ ] T129 [US2] 结果落盘 + `compare`（newly_passed / newly_failed / still_failing / flaky）
+- [ ] T130 [US2] 扩样本至 ≥40 条（改写/边界/对抗；每条有业务期望）；稳定子集 `repeat: 3`
+- [ ] T131 [US2] 锁定 Inspect 依赖版本到可复现安装方式（`eval/` 或独立 `pyproject`，避免污染 agent-service 门禁范围前先写明）
+
+**Checkpoint**: SC-002 / SC-003；为 P3 提供回归网
+
+---
+
+## Phase 5: US3 — Conversation turns + intents (P3)
+
+**Goal**: 有序 turns；五类意图；每轮重识别；中途改意图不误写资金
+
+**Independent Test**: 先查物流再退货；等待补充时改查订单
+
+### Tests
+
+- [ ] T132 [P] [US3] `AgentState.turns` 与 `advance` 校验单测
+- [ ] T133 [P] [US3] `/input` 追加 turn、超长 422、终态不可续聊
+- [ ] T134 [US3] 路由：查询类意图禁止资金写 Tool
+
+### Implementation
+
+- [ ] T135 [US3] 扩展 `RequestIntent` 与理解 prompt（`request_understanding.py` / `openai_request_understanding.py`）
+- [ ] T136 [US3] 状态与节点：turns 驱动 UNDERSTAND；`user_request` 降为最新文本或派生视图
+- [ ] T137 [US3] 查询路径节点/路由：订单读、物流读，无写
+- [ ] T138 [US3] 契约升版（intent / clarification 若有语义变更）+ 至少 5 条多轮 eval case
+- [ ] T139 [US3] 回归：US2 数据集在意图扩展后重跑，记录 diff
+
+**Checkpoint**: SC-004
+
+---
+
+## Phase 6: US4 — Compression (P4)
+
+**Goal**: 超预算先裁剪后可选摘要；结构化事实不经模型重写；on/off 对比
+
+**Independent Test**: 长对话集 token ≥30% 下降；稳定通过集零回退
+
+### Tests
+
+- [ ] T140 [P] [US4] 裁剪策略单测：保留最近 K 轮；工具投影白名单
+- [ ] T141 [US4] 摘要允许列表：注入凭据/伪造退款成功必须拒绝
+
+### Implementation
+
+- [ ] T142 [US4] 按 `contracts/compression-policy.md` 实现 `agent-service/app/agent/compression.py`：① redact → ② project tools → ③ trim → ④ optional summarize；C 层字段禁止模型写回
+- [ ] T143 [US4] 接线到驱动：超预算触发；失败 → 澄清或 SAFE_STOP
+- [ ] T144 [US4] 压缩 on/off 对比集 + 报告（依赖 P1 token）
+- [ ] T145 [US4] 更新 `quickstart.md` P4 命令与通过标准；单测覆盖 compression-policy §6 五条
+
+**Checkpoint**: SC-005
+
+---
+
+## Phase 7: US5 — Bad-case closed loop (P5)
+
+**Goal**: ≥10 条失败归因；单点修改；逐用例回归 diff
+
+**Independent Test**: 改进记录含分类表 + 改前改后 diff
+
+- [ ] T146 [US5] 从 P2/P3 失败中整理 ≥10 条：首错步骤、类别、证据（文档可放 `docs/devlog/` 或 `eval/reports/`）
+- [ ] T147 [US5] 单点修改（prompt / 路由 / 工具边界 / 数据集之一）
+- [ ] T148 [US5] 全量回归 + compare；确认目标类下降且无无解释新失败
+- [ ] T149 [US5] 面试叙事一页：问题 → 证据 → 改动 → 数字（链到产物）
+
+**Checkpoint**: SC-006
+
+---
+
+## Phase 8: Polish
+
+- [ ] T150 [P] `PROJECT_PROGRESS.md` 收口本 feature 当前任务/Gate（不复制全部 tasks）
+- [ ] T151 [P] 确认 `eval/` 是否纳入 ruff 范围或单独格式债任务（历史债不偷偷重排）
+- [ ] T152 按 `quickstart.md` 通跑 P1–P5 验收清单
+
+---
+
+## Dependencies
+
+```text
+T110–T112 Setup
+    → T113–T116 Foundational
+        → US1 T117–T123  (MVP)
+            → US2 T124–T131
+                → US3 T132–T139
+                    → US4 T140–T145
+                        → US5 T146–T149
+                            → Polish T150–T152
+```
+
+- US2 的夹具改造与 Inspect 骨架可在 US1 后期并行，但 **对比验收依赖 US1 token**
+- US4 强依赖 US1 + US3
+- US5 强依赖 US2 结果产物
+
+## Parallel examples
+
+```text
+# Foundational
+T114 migration || T115 client usage parse
+T116 tests after T115
+
+# US1
+T117 || T118 tests
+T121 Langfuse optional || T120 run token accumulate
+```
+
+## MVP
+
+1. Setup + Foundational  
+2. US1 计量（T117–T123）  
+3. **停下验收** 再进 US2  
+
+## Notes
+
+- 不把 LLM Judge 当资金 oracle  
+- 独立 harness 仓 / Multi-Agent / SaaS 不在本 tasks  
+- Java 改动必须走 Spotless → 定点测 → `mvnw.cmd clean verify`
