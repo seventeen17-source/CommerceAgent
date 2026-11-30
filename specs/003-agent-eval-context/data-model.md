@@ -29,23 +29,25 @@
 
 **不变量**：这些字段不得经“模型摘要”重写。压缩若需要把事实带进 prompt，只能做确定性投影（字段白名单序列化）。
 
-## 3. ModelCallRecord
+## 3. LLM call（既有 `agent.llm_calls`，V010–V018）
 
-一次 LLM 调用的可持久化计量。
+一次模型调用的可持久化计量。本 feature **沿用**既有表与 `app/llm/usage.py` 的 `LlmUsage`，不另建 `ModelCallRecord`。
 
 | 字段 | 含义 | 约束 |
 |---|---|---|
-| `run_id` | 所属 Run | 必填 |
-| `step_index` | 与图步进对齐的序号 | ≥0 |
-| `purpose` | 如 `UNDERSTAND` / `EVIDENCE_ROUTE` / `COMPRESS` | 有限词汇，便于聚合 |
-| `input_summary` | 脱敏后的输入摘要 | 禁止凭据；可截断 |
-| `output_summary` | 脱敏后的输出摘要 | 禁止凭据；可截断 |
-| `input_tokens` / `output_tokens` | provider 报告的用量 | 成功调用必须非空；失败可空但要有错误码 |
-| `latency_ms` | 调用耗时 | ≥0 |
-| `model_name` | 实际模型名 | 与 run 配置可对照 |
-| `external_trace_id` | Langfuse/OTel 关联 id | 可空 |
+| `run_id` | 所属 Run | 必填；随 Run 级联删除 |
+| `purpose` | `REQUEST_UNDERSTANDING` / `EVIDENCE_ROUTING` | 库内 CHECK 封闭；压缩若引入摘要调用，新增值须迁移 + 同批改代码 |
+| `model_name` / `provider_response_id` / `system_fingerprint` | 调用身份 | 后两者可空 |
+| `prompt_tokens` / `completion_tokens` | provider 报告的用量 | 成对出现或成对为空；空 ≠ 0，由 `usage_source = UNAVAILABLE` 标明 |
+| `latency_ms` / `attempts` | 墙钟耗时 / 传输尝试次数 | `attempts > 1` 表示发生过重试 |
+| `transport_error` / `http_status` / `parse_error` | 失败原因 | 失败调用同样落行 |
+| `request_sha256` / `request_chars` / `request_utf8_bytes` | 输入侧指纹 | 不存 prompt 原文 |
+| `raw_content` / `content_chars` / `content_truncated` | 输出侧证据（截断） | — |
+| `created_at` | 写入时间 | 与工具时间线只能按时间对齐（无步骤序号，见 T164） |
 
-关系：多对一挂到 `AgentRun`。Run 行上的 `input_tokens` / `output_tokens` 是各次调用的累加投影。
+写入链：`api/runs.py` 把 `RunSession.record_llm_call` 交给 `agent/wiring.py`，两个模型适配器经 `on_usage` 回调各自绑定 `purpose`；适配器不知道 `run_id`。
+
+Run 级汇总：**只从视图 `agent.v_run_cost` 派生**（`llm_calls`、`prompt_tokens`、`completion_tokens`、`unknown_usage_calls` 等）。`agent.agent_runs.input_tokens` / `output_tokens` 两列不被任何生产代码写入（只有 2026-09-17 的 8 行种子数据非 0），不是计量事实来源。
 
 ## 4. CompressionBudget
 
@@ -83,7 +85,7 @@
 | `kind` | `pass` / `fail` / `infrastructure` |
 | `runId` | Agent Run |
 | `scores` / `reasons` | 判分明细 |
-| `tokenTotals` | 可选；来自 ModelCallRecord 汇总 |
+| `tokenTotals` | 可选；来自 `agent.v_run_cost`（Agent 主链）或 `agent.eval_calls`（直连分类器的评测调用） |
 | `externalTraceId` | 可选 |
 
 两个结果集的逐用例 diff：`newly_passed` / `newly_failed` / `still_failing` / `flaky`。

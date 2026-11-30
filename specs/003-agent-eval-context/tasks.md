@@ -39,6 +39,8 @@
 
 **Checkpoint**: client 能返回 usage；store 能写 ModelCallRecord（可先不接主链）
 
+> **2026-11-30 收敛（T153）**：T113–T116 与 US1 的 T117–T120 由既有 `agent.llm_calls`（V010–V018）+ `on_usage` 接线 + `agent.v_run_cost` 取代，不再实现；现状见 `data-model.md` §3。T121–T123 仍有效。
+
 ---
 
 ## Phase 3: US1 — Metering & observability (P1) 🎯 MVP
@@ -204,7 +206,7 @@ T121 Langfuse optional || T120 run token accumulate
 
 **Assessed 2026-11-30 against `dev/002-commerce-after-sales-mvp` @ `40f321b`**（已含 `feat/agent-llm-metering`：`agent.llm_calls` / `eval_calls` / `v_run_cost`、`eval/stability/`、`eval/tools/gate.py`、`task_level*.yaml`）。T113–T121 的计量设计写于该分支合入之前，以下任务以现有代码为准收敛；被取代的自写实现存档于分支 `archive/003-own-model-metering`。
 
-- [ ] T153 把 `data-model.md` §3 与 `contracts/metering-and-turns.md` 从 `agent.model_calls` / `ModelCallRecord` 改为描述既有 `agent.llm_calls`（V010–V018）与 `on_usage` 接线；在本文件注明 T113–T116、T118–T120 由其取代 per plan: storage decision, FR-001 (contradicts)
+- [x] T153 把 `data-model.md` §3 与 `contracts/metering-and-turns.md` 从 `agent.model_calls` / `ModelCallRecord` 改为描述既有 `agent.llm_calls`（V010–V018）与 `on_usage` 接线；在本文件注明 T113–T116、T118–T120 由其取代 per plan: storage decision, FR-001 (contradicts)
 - [ ] T154 `FixtureLoader.reset` 对 `audit_logs` / `approval_requests` / `support_tickets` / `after_sales_rules` 整表删除，改为按实例资源清理与播种 per FR-005 (missing)
 - [ ] T155 在 `AgentState` 中以有序 turns 保存对话，`/input` 追加 turn per FR-008 (missing)
 - [ ] T156 `RequestIntent` 目前只有 `REFUND_REQUEST` / `UNKNOWN`，扩展为退款、退货、物流查询、订单查询、未知 per FR-010 (missing)

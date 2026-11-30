@@ -6,16 +6,14 @@
 
 ### 必须持久化（库内）
 
-每次成功的模型调用至少写入：
+由既有 `agent.llm_calls` 承担，字段见 `data-model.md` §3。约束：
 
-- `runId`
-- `purpose`
-- `inputSummary` / `outputSummary`（脱敏）
-- `inputTokens` / `outputTokens`
-- `latencyMs`
-- `modelName`
+- **每次**调用都写一行，失败调用也写（`transport_error` / `http_status` / `parse_error` 说明原因）；
+- token 成对出现或成对为空；provider 未报告时记 `usage_source = UNAVAILABLE`，禁止写 0 冒充；
+- 输入侧只存指纹（`request_sha256` 与长度），不存 prompt 原文；
+- 计量写入失败**不吞掉**：`OpenAICompatibleJsonModelClient._report` 让 sink 的异常向上传播，该次模型调用随之失败（理由：同一存储记不下成本，下一次业务写也会失败；吞掉会变成静默少算）。改为“尽力而为 + 告警”属于行为变更，须单独决策并补测试。
 
-Run 投影列 `input_tokens` / `output_tokens` 必须在调用成功后累加；验收时不允许“调用成功但两列仍为 0”。
+Run 级总数只从 `agent.v_run_cost` 派生，不维护第二份累加值：`agent.agent_runs.input_tokens` / `output_tokens` 不是计量事实来源。验收口径是“`v_run_cost.unknown_usage_calls = 0` 时，成功 Run 的 `prompt_tokens` 等于其 `llm_calls` 行之和”。
 
 ### 可选关联
 
