@@ -1,8 +1,8 @@
 """The two repairs this client performs, and the failures it refuses to guess at.
 
 The point is not "the parser works". It is that a repair is *labelled*: a batch whose rows say
-``REPAIRED_FENCE`` is a different operational fact from a clean batch, and only a test that reads the
-recorded ``parse_error`` keeps that distinction from disappearing into "we had a good day".
+``REPAIRED_FENCE`` is a different operational fact from a clean batch, and only a test that reads
+the recorded ``parse_error`` keeps that distinction from disappearing into "we had a good day".
 
 The other half is the refusals. Trailing commas, truncated objects and prose-wrapped fragments are
 not repaired, because a guess that yields a plausible object with wrong fields is worse than a

@@ -63,6 +63,7 @@ class _UnderstandingReply(BaseModel):
     #: Only present when a recorded or older prompt answers the schema directly.
     intent: str | None = None
 
+
 #: The prompt asks for **facts** and nothing else. The decision lives in :func:`derive_intent`,
 #: which is why this text carries no worked examples: an example is only needed to communicate a
 #: judgement the reader cannot otherwise pin down, and the model no longer makes that judgement.

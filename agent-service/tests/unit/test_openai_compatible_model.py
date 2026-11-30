@@ -7,7 +7,7 @@ import time
 
 import httpx
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 
 from app.agent.openai_request_understanding import OpenAICompatibleRequestUnderstandingModel
 from app.agent.request_understanding import RequestIntent, understand_request
