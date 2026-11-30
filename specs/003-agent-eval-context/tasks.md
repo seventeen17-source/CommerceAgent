@@ -207,7 +207,7 @@ T121 Langfuse optional || T120 run token accumulate
 **Assessed 2026-11-30 against `dev/002-commerce-after-sales-mvp` @ `40f321b`**（已含 `feat/agent-llm-metering`：`agent.llm_calls` / `eval_calls` / `v_run_cost`、`eval/stability/`、`eval/tools/gate.py`、`task_level*.yaml`）。T113–T121 的计量设计写于该分支合入之前，以下任务以现有代码为准收敛；被取代的自写实现存档于分支 `archive/003-own-model-metering`。
 
 - [x] T153 把 `data-model.md` §3 与 `contracts/metering-and-turns.md` 从 `agent.model_calls` / `ModelCallRecord` 改为描述既有 `agent.llm_calls`（V010–V018）与 `on_usage` 接线；在本文件注明 T113–T116、T118–T120 由其取代 per plan: storage decision, FR-001 (contradicts)
-- [ ] T154 `FixtureLoader.reset` 对 `audit_logs` / `approval_requests` / `support_tickets` / `after_sales_rules` 整表删除，改为按实例资源清理与播种 per FR-005 (missing)
+- [x] T154 `FixtureLoader.reset` 对 `audit_logs` / `approval_requests` / `support_tickets` / `after_sales_rules` 整表删除，改为按实例资源清理与播种 per FR-005 (missing) —— **2026-11-30 决定走方案 C**：不按实例改名空间（规则表全局按品类匹配，隔离规则要改 Java 生产匹配逻辑），改为把“一库一批”变成硬约束：`eval/world_lock.py` 会话级 advisory lock，`runner.py` 整批持有，第二批以 infrastructure / 退出码 2 拒绝；`eval/tests/test_world_lock.py` 4 passed；真实双进程演练通过。真正并发见 T166
 - [ ] T155 在 `AgentState` 中以有序 turns 保存对话，`/input` 追加 turn per FR-008 (missing)
 - [ ] T156 `RequestIntent` 目前只有 `REFUND_REQUEST` / `UNKNOWN`，扩展为退款、退货、物流查询、订单查询、未知 per FR-010 (missing)
 - [ ] T157 每个用户 turn 重新理解意图；中途改意图在下一决策边界生效且不完成新意图未授权的资金写 per FR-009, FR-011 (missing)
@@ -219,3 +219,4 @@ T121 Langfuse optional || T120 run token accumulate
 - [ ] T163 `eval/` 内无 `inspect_ai` 引用；基于既有 runner / distributed / gate 重新判断 Inspect 适配是否仍值得做，结论写回 `research.md` per plan: eval framework decision (partial)
 - [ ] T164 `agent.llm_calls` 无步骤序号（只能按 `created_at` 对齐工具时间线），输入侧只存 `request_sha256` 而非脱敏摘要；判断是否满足“可对齐时间线 + 脱敏输入摘要”，不满足则补 per FR-001 (partial)
 - [ ] T165 核对 `docs/devlog/2026-11-25.md` 的 prompt 前后对比是否满足“单点修改 + 逐用例 diff”；不满足则按 T146–T149 补一轮 per SC-006 (partial)
+- [ ] T166 （延期，需要时再做）每个 eval worker 一个独立数据库：PostgreSQL 模板库克隆 + 每 worker 一套 Java 进程，任务级用例才能真正并发 per FR-005 (partial)

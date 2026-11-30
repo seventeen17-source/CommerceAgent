@@ -39,6 +39,11 @@ $python = "E:\dddata\CommerceAgent\agent-service\.venv\Scripts\python.exe"
 1. **不要用系统 `python`（3.11）**：会得到一条明确的版本提示，而不是一堆无关的 import 错误。
 2. **`redis` 只有 `--qps` 才需要**：限流器是惰性导入的，普通跑批不需要装它。
 3. **不要用 shell 字符串发中文**（PowerShell 会静默替换成 `?`）：仓库根 `AGENTS.md` 第 11 节。
+4. **`runner.py` 同一个库只能一批一批跑**：`FixtureLoader.reset` 只有一个共享世界（整表删规则 /
+   审批 / 工单，再播种当前用例），两批交叠会互删对方的数据，失败看起来像 Agent 判断错。
+   `runner.py` 整批持有会话级 advisory lock `commerceagent-eval-world`（`eval/world_lock.py`），
+   第二批直接以 `[infrastructure]`、退出码 2 拒绝。手动调 reset（Flow Playground、curl）不受这把锁约束，
+   跑批期间不要手动 reset。要真正并发跑任务级用例，需要每个 worker 一个独立数据库（tasks T166）。
 
 ## 产出
 

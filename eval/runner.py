@@ -64,6 +64,7 @@ from scorers.business_state import (
     score_business_state,
     score_support_ticket_state,
 )
+from world_lock import EvalWorldBusy, EvalWorldUnavailable, hold_eval_world
 
 AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8700/api/v1/agent")
 JAVA_BASE = os.environ.get("EVAL_JAVA_BASE", "http://127.0.0.1:8080")
@@ -793,7 +794,12 @@ def main(argv: list[str] | None = None) -> int:
         cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
         if not cases:
             raise SystemExit(f"no case with scenarioId {args.case!r}")
-    outcomes = [run_case(case, args.order_id) for case in cases]
+    try:
+        with hold_eval_world(COMMERCE_DSN):
+            outcomes = [run_case(case, args.order_id) for case in cases]
+    except (EvalWorldBusy, EvalWorldUnavailable) as exc:
+        print(f"[infrastructure] {exc}")
+        return 2
     for outcome in outcomes:
         print(f"[{outcome.kind:>14}] {outcome.case_id}: {outcome.detail}")
     print(
