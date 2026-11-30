@@ -197,3 +197,23 @@ T121 Langfuse optional || T120 run token accumulate
 - 不把 LLM Judge 当资金 oracle  
 - 独立 harness 仓 / Multi-Agent / SaaS 不在本 tasks  
 - Java 改动必须走 Spotless → 定点测 → `mvnw.cmd clean verify`
+
+---
+
+## Phase 9: Convergence
+
+**Assessed 2026-11-30 against `dev/002-commerce-after-sales-mvp` @ `40f321b`**（已含 `feat/agent-llm-metering`：`agent.llm_calls` / `eval_calls` / `v_run_cost`、`eval/stability/`、`eval/tools/gate.py`、`task_level*.yaml`）。T113–T121 的计量设计写于该分支合入之前，以下任务以现有代码为准收敛；被取代的自写实现存档于分支 `archive/003-own-model-metering`。
+
+- [ ] T153 把 `data-model.md` §3 与 `contracts/metering-and-turns.md` 从 `agent.model_calls` / `ModelCallRecord` 改为描述既有 `agent.llm_calls`（V010–V018）与 `on_usage` 接线；在本文件注明 T113–T116、T118–T120 由其取代 per plan: storage decision, FR-001 (contradicts)
+- [ ] T154 `FixtureLoader.reset` 对 `audit_logs` / `approval_requests` / `support_tickets` / `after_sales_rules` 整表删除，改为按实例资源清理与播种 per FR-005 (missing)
+- [ ] T155 在 `AgentState` 中以有序 turns 保存对话，`/input` 追加 turn per FR-008 (missing)
+- [ ] T156 `RequestIntent` 目前只有 `REFUND_REQUEST` / `UNKNOWN`，扩展为退款、退货、物流查询、订单查询、未知 per FR-010 (missing)
+- [ ] T157 每个用户 turn 重新理解意图；中途改意图在下一决策边界生效且不完成新意图未授权的资金写 per FR-009, FR-011 (missing)
+- [ ] T158 实现 `agent-service/app/agent/compression.py`（redact → project tools → trim → optional summarize，结构化事实只做确定性投影）并接入驱动 per FR-012, FR-013 (missing)
+- [ ] T159 同一长上下文数据集上做压缩 on/off 对比，报告 token 与业务通过率 per FR-014, SC-005 (missing)
+- [ ] T160 `eval/tools/gate.py` 只判通过率掉幅与“由过转挂”，补逐用例四分类 newly_passed / newly_failed / still_failing / flaky per FR-015, SC-003 (partial)
+- [ ] T161 `task_level_multiturn.yaml` 仅 3 个场景且都是“先澄清再继续”，补到 ≥5 个并含中途改意图 per SC-004 (partial)
+- [ ] T162 `task_level.yaml` 39 个场景无物流查询 / 订单查询用例，T156 后补齐 per SC-002 (partial)
+- [ ] T163 `eval/` 内无 `inspect_ai` 引用；基于既有 runner / distributed / gate 重新判断 Inspect 适配是否仍值得做，结论写回 `research.md` per plan: eval framework decision (partial)
+- [ ] T164 `agent.llm_calls` 无步骤序号（只能按 `created_at` 对齐工具时间线），输入侧只存 `request_sha256` 而非脱敏摘要；判断是否满足“可对齐时间线 + 脱敏输入摘要”，不满足则补 per FR-001 (partial)
+- [ ] T165 核对 `docs/devlog/2026-11-25.md` 的 prompt 前后对比是否满足“单点修改 + 逐用例 diff”；不满足则按 T146–T149 补一轮 per SC-006 (partial)
