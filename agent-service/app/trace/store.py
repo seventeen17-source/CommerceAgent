@@ -320,6 +320,9 @@ class RunStore:
     def terminal_reason_code(self, run_id: UUID) -> str | None:
         raise NotImplementedError
 
+    def count_runs_started_since(self, user_id: str, *, since: datetime) -> int:
+        raise NotImplementedError
+
     def operations_metrics(self, *, started_at: datetime, before: datetime) -> OperationsRunMetrics:
         raise NotImplementedError
 
@@ -515,6 +518,23 @@ class PostgresRunStore(RunStore):
             )
             for row in rows
         ]
+
+    def count_runs_started_since(self, user_id: str, *, since: datetime) -> int:
+        """How many runs this user started at or after ``since`` (served by the user/started index).
+
+        The database is the counter on purpose: a per-process counter would give every worker its
+        own allowance, and would forget everything on restart.
+        """
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT count(*) AS n FROM agent.agent_runs
+                WHERE user_id = %s AND started_at >= %s
+                """,
+                (user_id, since),
+            )
+            row = cursor.fetchone()
+        return int(row["n"]) if row is not None else 0
 
     def terminal_reason_code(self, run_id: UUID) -> str | None:
         """Why the run is in its current status, from the checkpoint that put it there.

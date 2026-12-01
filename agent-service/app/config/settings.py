@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _AGENT_SERVICE_ROOT = Path(__file__).resolve().parents[2]
@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # 而测试要验证的是机制而不是某个魔数。
     agent_max_steps: int = 12
     agent_max_retries: int = 2
+    # 同一用户 60 秒内最多发起多少个 run。每个 run 至少真实调用一次模型，没有上限就等于
+    # 任何登录用户都能无限消耗模型费用。30 高于串行评测的节奏（约 12 个/分钟）。
+    agent_runs_per_minute: int = Field(default=30, ge=1)
 
     # ---- 模型供应商（research.md 决策 15：不写死供应商，但先支持一个 OpenAI-compatible）----
     model_provider: str = "openai"

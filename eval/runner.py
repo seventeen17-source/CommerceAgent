@@ -563,6 +563,15 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                 headers={"Authorization": f"Bearer {token}"},
                 json={"message": first_message},
             )
+            if response.status_code == 429:
+                # The per-user run allowance, not the Agent's judgement: the request was refused
+                # before any model call, so there is nothing here to grade.
+                return Outcome(
+                    case.get("scenarioId") or case["caseId"],
+                    "infrastructure",
+                    "run creation was rate limited (RUN_RATE_LIMITED); "
+                    "raise AGENT_RUNS_PER_MINUTE for this batch or slow it down",
+                )
             if response.status_code != 201:
                 return Outcome(
                     case.get("scenarioId") or case["caseId"],

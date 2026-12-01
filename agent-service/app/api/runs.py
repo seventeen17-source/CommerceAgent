@@ -37,7 +37,7 @@ not a server fault.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Literal, Protocol, cast
 from uuid import UUID
 
@@ -431,6 +431,28 @@ def _http_error_for(exc: Exception, run_id: str) -> HTTPException:
     raise exc
 
 
+_RATE_WINDOW = timedelta(seconds=60)
+
+
+def _refuse_if_over_rate(store: RunStore, user_id: str, settings: Settings) -> None:
+    """Refuse a new run when this user has already started their allowance in the last minute.
+
+    Placed before the run row and before any model call, so a refused request costs one indexed
+    count and nothing else. The user id is the authenticated principal's, never the request's.
+
+    This is a soft limit: two simultaneous requests can both read the same count and both pass, so
+    a burst may overshoot by its own concurrency. That is acceptable for what it protects - model
+    spend - and is the price of not serialising every user's requests behind a lock.
+    """
+    started = store.count_runs_started_since(user_id, since=datetime.now(UTC) - _RATE_WINDOW)
+    if started >= settings.agent_runs_per_minute:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="RUN_RATE_LIMITED",
+            headers={"Retry-After": str(int(_RATE_WINDOW.total_seconds()))},
+        )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_run(
     body: CreateRunRequest,
@@ -460,6 +482,7 @@ async def create_run(
     """
     driver = _driver(request)
     driver.check(settings)
+    _refuse_if_over_rate(store, call.principal.user_id, settings)
 
     run_id = new_run_id()
     state = AgentState(

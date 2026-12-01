@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import jwt
@@ -431,6 +431,57 @@ def test_a_follow_up_that_cannot_fit_leaves_the_run_waiting(
         PostgresRunStore(db_factory).get_run(UUID(body["runId"])).status is RunStatus.WAITING_USER
     )
     assert len(driver.advanced) == before
+
+
+def test_a_user_over_their_allowance_is_refused_before_anything_runs(
+    settings: Settings, db_factory: ConnectionFactory
+) -> None:
+    """The third run inside a minute is refused: no row, no advance, and only for that user.
+
+    Two throwaway user ids rather than the shared fixtures: the allowance is counted from real rows
+    in a shared database, so a fixed id would make this test depend on what ran a minute earlier.
+    """
+    from app.clients.commerce_client import CommerceClient
+
+    limited, other = f"rate-{uuid4().hex[:8]}", f"rate-{uuid4().hex[:8]}"
+    transport = stub_commerce_transport(known_users={limited: "CUSTOMER", other: "CUSTOMER"})
+    driver = RecordingDriver()
+    store = PostgresRunStore(db_factory)
+    app = create_app(
+        settings.model_copy(update={"agent_runs_per_minute": 2}),
+        commerce_client=CommerceClient.from_settings(settings, transport=transport),
+        run_store=store,
+        run_driver=driver,
+    )
+    created: list[UUID] = []
+
+    def post(subject: str) -> Any:
+        response = test_client.post(
+            "/api/v1/agent/runs",
+            json={"message": "can I get a refund?"},
+            headers=auth_header(mint_token(subject)),
+        )
+        if response.status_code == 201:
+            created.append(UUID(response.json()["runId"]))
+        return response
+
+    try:
+        with TestClient(app) as test_client:
+            assert [post(limited).status_code, post(limited).status_code] == [201, 201]
+            refused = post(limited)
+            unaffected = post(other)
+
+        assert refused.status_code == 429
+        assert refused.json()["detail"] == "RUN_RATE_LIMITED"
+        assert refused.headers["Retry-After"] == "60"
+        assert unaffected.status_code == 201
+        # Refused means nothing happened: three runs advanced, not four, and no row for the fourth.
+        assert len(driver.advanced) == 3
+        since = datetime.now(UTC) - timedelta(minutes=5)
+        assert store.count_runs_started_since(limited, since=since) == 2
+    finally:
+        for run_id in created:
+            store.delete_run(run_id)
 
 
 def test_create_run_requires_a_credential(client: TestClient) -> None:

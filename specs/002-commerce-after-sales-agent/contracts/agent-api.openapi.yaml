@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CommerceAgent Agent API
-  version: 0.2.4
+  version: 0.2.5
 servers:
   - url: http://agent-service:8000/api/v1
 paths:
@@ -81,6 +81,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentRunView' }
         '401': { $ref: '#/components/responses/Error' }
+        '429':
+          description: >-
+            RUN_RATE_LIMITED. The authenticated principal has already started the allowed number of
+            runs in the last 60 seconds. No run is created and no model call is made. The
+            Retry-After header carries the window length in seconds.
+          $ref: '#/components/responses/Error'
   /agent/runs/{runId}:
     get:
       summary: Get current Agent run state
