@@ -78,7 +78,9 @@ Return exactly one JSON object with these fields:
 - asksProcedure: boolean -- the user asks how a refund or return works, or what the policy is.
 - reportsProblem: boolean -- the user states a problem, complains, chases an earlier request, or
   claims compensation.
-- asksLogisticsStatus: boolean -- the user asks where their parcel is or how delivery is going.
+- asksLogisticsStatus: boolean -- the user asks where their parcel is, when it will ship, or when
+  it will arrive. False when they ask us to change the delivery (ship faster, pick a time or a
+  courier, change the address).
 - asksOrderStatus: boolean -- the user asks what state their order is in.
 - withdrawsEarlierRequest: boolean -- the latest message cancels or takes back something the user
   asked for in an earlier message. Always false when there is only one message.

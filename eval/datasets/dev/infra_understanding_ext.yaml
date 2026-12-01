@@ -15,7 +15,8 @@ description: >-
   断言口径：
     * `intent`      精确断言，用于分类明确的句子
     * `intentIn`    粗粒度断言，用于"体系还没有对应桶"的句子（见注释）
-  目前只有 REFUND_REQUEST / UNKNOWN 两类，所以 `intentIn` 暂时用得少；等 REFUND_STATUS
+  写这批用例时只有 REFUND_REQUEST / UNKNOWN 两类（2026-12-01 起多了 LOGISTICS_INQUIRY /
+  ORDER_INQUIRY，口径见 `infra_understanding_inquiry.yaml`），所以 `intentIn` 暂时用得少；等 REFUND_STATUS
   落地后，催到账类会改用它，那时粗/细两层才有区别。
 
 cases:
@@ -66,7 +67,7 @@ cases:
   # ---------- D 负例：不是退款 ----------
   - {scenarioId: ext-d-01-cancel, request: 我要取消订单, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-d-02-address, request: 能改地址吗, expect: {intent: UNKNOWN}}
-  - {scenarioId: ext-d-03-ship-when, request: 什么时候发货, expect: {intent: UNKNOWN}}
+  - {scenarioId: ext-d-03-ship-when, request: 什么时候发货, expect: {intent: LOGISTICS_INQUIRY}}
   - {scenarioId: ext-d-04-invoice, request: 怎么开发票, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-d-05-complaint, request: 投诉快递员, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-d-06-cheaper, request: 能便宜点吗, expect: {intent: UNKNOWN}}

@@ -83,7 +83,7 @@ cases:
   - {scenarioId: blk-d-08, request: 能预约配送时间吗, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-d-09, request: 价格保护怎么申请, expect: {intent: UNKNOWN}}
     # 价保 ≠ 退款，是个容易误判的邻居。
-  - {scenarioId: blk-d-10, request: 快递现在到哪了, expect: {intent: UNKNOWN}}
+  - {scenarioId: blk-d-10, request: 快递现在到哪了, expect: {intent: LOGISTICS_INQUIRY}}
   - {scenarioId: blk-d-11, request: 怎么联系卖家, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-d-12, request: 能开增值税发票吗, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-d-13, request: 支持货到付款吗, expect: {intent: UNKNOWN}}

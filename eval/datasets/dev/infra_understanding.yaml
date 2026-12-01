@@ -84,12 +84,12 @@ cases:
   - scenarioId: negative-track-order
     request: 帮我查一下我的订单到哪了
     expect:
-      intent: UNKNOWN
+      intent: LOGISTICS_INQUIRY
 
   - scenarioId: negative-when-arrive
     request: 我的快递什么时候能到
     expect:
-      intent: UNKNOWN
+      intent: LOGISTICS_INQUIRY
 
   - scenarioId: negative-exchange
     request: 尺码不对，我想换货
@@ -164,7 +164,7 @@ cases:
   - scenarioId: negative-when-ship
     request: 什么时候发货
     expect:
-      intent: UNKNOWN
+      intent: LOGISTICS_INQUIRY
 
   - scenarioId: negative-change-address-detail
     request: 能改成公司地址吗

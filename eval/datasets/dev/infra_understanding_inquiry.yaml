@@ -1,0 +1,45 @@
+datasetVersion: v1
+dataset: infra_understanding_inquiry
+
+group: written
+description: >-
+  两个只读意图的理解层用例：LOGISTICS_INQUIRY（问物流）与 ORDER_INQUIRY（问订单状态）。
+
+  标注口径（2026-12-01）：
+    * LOGISTICS_INQUIRY —— 用户问自己的包裹到哪了、什么时候发货、什么时候到。
+    * ORDER_INQUIRY     —— 用户问自己的订单现在是什么状态。
+    * 同一句里既问又要求退款/退货 —— 标 REFUND_REQUEST：需要去做的是那个请求。
+    * 要求**改变**配送（加急、约时间、改地址、指定快递）—— 不是查询，标 UNKNOWN。
+    * 查退款到账进度 —— 体系里还没有对应意图，标 UNKNOWN。
+
+  分层：
+    A 问物流 8 条；B 问订单 6 条；C 贴近但不是 8 条（防止"带快递二字就判物流"拿高分）。
+
+cases:
+  # ---------- A 问物流 ----------
+  - {scenarioId: inq-a-01-where, request: 我的快递到哪了, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-02-with-id, request: 帮我查下 order-001 的物流, expect: {intent: LOGISTICS_INQUIRY, mentionedOrderId: order-001}}
+  - {scenarioId: inq-a-03-when-arrive, request: 包裹大概哪天能送到, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-04-shipped-yet, request: 我买的耳机发货了没, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-05-colloquial, request: 东西咋还没到 到哪了啊, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-06-courier, request: 是哪家快递送的 现在在哪个站点, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-07-stuck-ask, request: 物流三天没更新了，能帮我看下怎么回事吗, expect: {intent: LOGISTICS_INQUIRY}}
+  - {scenarioId: inq-a-08-signed, request: 显示已签收但我没收到，帮我查下物流, expect: {intent: LOGISTICS_INQUIRY}}
+
+  # ---------- B 问订单 ----------
+  - {scenarioId: inq-b-01-status, request: 我的订单现在什么状态, expect: {intent: ORDER_INQUIRY}}
+  - {scenarioId: inq-b-02-with-id, request: 查一下订单 order-001 的状态, expect: {intent: ORDER_INQUIRY, mentionedOrderId: order-001}}
+  - {scenarioId: inq-b-03-paid, request: 我那单付款成功了吗, expect: {intent: ORDER_INQUIRY}}
+  - {scenarioId: inq-b-04-progress, request: 帮我看看订单处理到哪一步了, expect: {intent: ORDER_INQUIRY}}
+  - {scenarioId: inq-b-05-product, request: 上次买的键盘那个订单怎么样了, expect: {intent: ORDER_INQUIRY}}
+  - {scenarioId: inq-b-06-colloquial, request: 订单咋样了, expect: {intent: ORDER_INQUIRY}}
+
+  # ---------- C 贴近但不是 ----------
+  - {scenarioId: inq-c-01-stuck-refund, request: 快递一直不动，我要退款, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: inq-c-02-ask-then-refund, request: 到哪了？再不到就给我退了吧, expect: {intent: REFUND_REQUEST}}
+  - {scenarioId: inq-c-03-expedite, request: 能不能发快一点, expect: {intent: UNKNOWN}}
+  - {scenarioId: inq-c-04-change-courier, request: 帮我换成顺丰发, expect: {intent: UNKNOWN}}
+  - {scenarioId: inq-c-05-change-address, request: 快递还没到，地址帮我改一下, expect: {intent: UNKNOWN}}
+  - {scenarioId: inq-c-06-refund-status, request: 退款到哪一步了, expect: {intent: UNKNOWN}}
+  - {scenarioId: inq-c-07-complain-courier, request: 快递员态度太差了我要投诉, expect: {intent: UNKNOWN}}
+  - {scenarioId: inq-c-08-shipping-fee, request: 运费是多少, expect: {intent: UNKNOWN}}

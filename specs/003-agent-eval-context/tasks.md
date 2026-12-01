@@ -215,7 +215,7 @@ T121 Langfuse optional || T120 run token accumulate
 - [ ] T159 同一长上下文数据集上做压缩 on/off 对比，报告 token 与业务通过率 per FR-014, SC-005 (missing)
 - [x] T160 `eval/tools/gate.py` 只判通过率掉幅与“由过转挂”，补逐用例四分类 newly_passed / newly_failed / still_failing / flaky per FR-015, SC-003 (partial) —— **2026-12-01**：新增 `classify`（另含 still_passing / added / removed）与 `--diff-out`；只报告、不改变门禁判定；`eval/tests/test_gate.py` +4。仅适用于产出 `cases[{scenarioId, passed, total}]` 报告的入口（`stability/understanding.py`、`stability/tool_choice.py`），任务级 `runner.py` 见 T167
 - [x] T161 `task_level_multiturn.yaml` 仅 3 个场景且都是“先澄清再继续”，补到 ≥5 个并含中途改意图 per SC-004 —— 证据：现 5 个多轮场景，其中 2 个中途改意图；`--repeat 3` 全部 3/3
-- [ ] T162 `task_level.yaml` 39 个场景无物流查询 / 订单查询用例，T156 后补齐 per SC-002 (partial：`mt-logistics-inquiry`、`mt-order-inquiry` 各 1 条，放在 `task_level_multiturn.yaml`；覆盖面与标注口径待定)
+- [ ] T162 `task_level.yaml` 39 个场景无物流查询 / 订单查询用例，T156 后补齐 per SC-002 (partial：任务级 `mt-logistics-inquiry`、`mt-order-inquiry` 各 1 条，放在 `task_level_multiturn.yaml`；理解层已按新意图重标 5 条并新增 `infra_understanding_inquiry.yaml` 22 条，口径写在该文件头部；任务级覆盖面仍薄)
 - [ ] T163 `eval/` 内无 `inspect_ai` 引用；基于既有 runner / distributed / gate 重新判断 Inspect 适配是否仍值得做，结论写回 `research.md` per plan: eval framework decision (partial)
 - [ ] T164 `agent.llm_calls` 无步骤序号（只能按 `created_at` 对齐工具时间线），输入侧只存 `request_sha256` 而非脱敏摘要；判断是否满足“可对齐时间线 + 脱敏输入摘要”，不满足则补 per FR-001 (partial)
 - [ ] T165 核对 `docs/devlog/2026-11-25.md` 的 prompt 前后对比是否满足“单点修改 + 逐用例 diff”；不满足则按 T146–T149 补一轮 per SC-006 (partial)
