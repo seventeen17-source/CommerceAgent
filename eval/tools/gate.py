@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__all__ = ["compare", "main"]
+__all__ = ["classify", "compare", "main"]
 
 
 def load(path: Path) -> dict[str, dict[str, Any]]:
@@ -72,8 +72,78 @@ def compare(
     return reasons + ([f"{len(flipped)} case(s) regressed"] if flipped else [])
 
 
+CATEGORIES = (
+    "newly_failed",
+    "newly_passed",
+    "still_failing",
+    "flaky",
+    "still_passing",
+    "added",
+    "removed",
+)
+
+
+def _state(case: dict[str, Any] | None) -> str | None:
+    """PASS / FAIL / MIXED for one case, or None when it has no attempts to speak of."""
+    if case is None:
+        return None
+    passed, total = int(case.get("passed", 0)), int(case.get("total", 0))
+    if total <= 0:
+        return None
+    if passed >= total:
+        return "PASS"
+    return "FAIL" if passed == 0 else "MIXED"
+
+
+def classify(
+    baseline: dict[str, dict[str, Any]],
+    current: dict[str, dict[str, Any]],
+) -> dict[str, list[str]]:
+    """Put every case into exactly one bucket, by what it did in the two reports.
+
+    The pass rate says *whether* something moved; this says *which cases*. ``flaky`` is decided by
+    the current report alone (some attempts passed, some did not), so it needs ``--repeat`` > 1 to
+    ever be non-empty: with one attempt per case a flaky case is indistinguishable from a hard
+    failure or a pass, and this function does not pretend otherwise.
+
+    A case absent from one side is ``added`` / ``removed``, not passed or failed: a renamed case
+    must not read as a fix plus a regression.
+    """
+    buckets: dict[str, list[str]] = {name: [] for name in CATEGORIES}
+    for name in sorted(set(baseline) | set(current)):
+        before, after = _state(baseline.get(name)), _state(current.get(name))
+        if after is None:
+            bucket = "removed"
+        elif before is None:
+            bucket = "added"
+        elif after == "MIXED":
+            bucket = "flaky"
+        elif after == "PASS":
+            bucket = "still_passing" if before == "PASS" else "newly_passed"
+        else:
+            bucket = "still_failing" if before == "FAIL" else "newly_failed"
+        buckets[bucket].append(name)
+    return buckets
+
+
+def print_diff(buckets: dict[str, list[str]]) -> None:
+    print("\nper-case diff")
+    for name in CATEGORIES:
+        cases = buckets[name]
+        print(f"  {name:<14} {len(cases)}")
+        if name != "still_passing":
+            for case in cases:
+                print(f"    - {case}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--diff-out",
+        type=Path,
+        default=None,
+        help="also write the per-case diff (newly_failed / newly_passed / ...) as JSON",
+    )
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--current", required=True, type=Path)
     parser.add_argument(
@@ -98,6 +168,15 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     reasons = compare(baseline, current, case_drop=args.case_drop)
+
+    # Reporting only: the pass/fail decision stays with the two rules above, so adding the diff
+    # cannot make a previously green build red.
+    buckets = classify(baseline, current)
+    print_diff(buckets)
+    if args.diff_out is not None:
+        args.diff_out.write_text(
+            json.dumps(buckets, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
     base_passed, base_total = rate(baseline)
     cur_passed, cur_total = rate(current)
