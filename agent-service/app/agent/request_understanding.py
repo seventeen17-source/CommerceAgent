@@ -10,6 +10,7 @@ A mentioned order id is only a clue extracted from text. It is not an authoritat
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Protocol
 
@@ -18,9 +19,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agent.state import Identifier
 
 __all__ = [
+    "READ_ONLY_INTENTS",
     "RequestIntent",
     "RequestUnderstandingModel",
     "UnderstoodRequest",
+    "effective_intent",
+    "render_conversation",
     "understand_request",
 ]
 
@@ -29,7 +33,19 @@ class RequestIntent(StrEnum):
     """Intent values owned by the Python Agent orchestration layer."""
 
     REFUND_REQUEST = "REFUND_REQUEST"
+    #: The customer only wants to know where the parcel is. Answered by one logistics read.
+    LOGISTICS_INQUIRY = "LOGISTICS_INQUIRY"
+    #: The customer only wants to know the state of an order. Answered by the order read itself.
+    ORDER_INQUIRY = "ORDER_INQUIRY"
     UNKNOWN = "UNKNOWN"
+
+
+#: Intents that ask a question and authorise nothing. A run holding one of these may read, and may
+#: never reach eligibility, approval or a write -- routing checks this set, not the absence of a
+#: refund intent, so an intent added later is not read-only by accident.
+READ_ONLY_INTENTS: frozenset[str] = frozenset(
+    {RequestIntent.LOGISTICS_INQUIRY.value, RequestIntent.ORDER_INQUIRY.value}
+)
 
 
 class UnderstoodRequest(BaseModel):
@@ -51,6 +67,55 @@ class UnderstoodRequest(BaseModel):
     mentioned_product_hint: str | None = Field(
         default=None, alias="mentionedProductHint", max_length=64
     )
+    #: The latest message takes back something the customer asked for earlier ("算了不退了").
+    withdraws_earlier_request: bool = Field(default=False, alias="withdrawsEarlierRequest")
+
+
+def render_conversation(turns: Sequence[str]) -> str:
+    """The text the understanding model reads for a conversation of customer turns.
+
+    One turn is passed through untouched, so a single-message run reads exactly what it always
+    did. With more, the latest message is set apart: what the customer wants is judged from it,
+    while the earlier ones stay visible as the place an order number may have been given.
+    """
+    if not turns:
+        raise ValueError("a conversation has at least one turn")
+    if len(turns) == 1:
+        return turns[0]
+    earlier = "\n".join(f"{number}. {text}" for number, text in enumerate(turns[:-1], start=1))
+    return f"{_EARLIER_HEADING}\n{earlier}\n\n{_LATEST_HEADING}\n{turns[-1]}"
+
+
+_EARLIER_HEADING = "Earlier messages from the same customer, oldest first:"
+_LATEST_HEADING = "Latest message:"
+
+
+def effective_intent(
+    understood: UnderstoodRequest, *, previous: str | None, is_follow_up: bool
+) -> RequestIntent:
+    """What the run should now be doing, given the latest message and what it was doing before.
+
+    Three rules, all in code so they can be tested without a model:
+
+    * A follow-up that states no goal of its own ("订单 order-001") is an answer to our question,
+      so the goal the run already had carries on.
+    * A follow-up that takes the earlier request back ends that goal. Whatever the latest message
+      asks for instead stands on its own.
+    * A follow-up that both takes a request back and asks for a write is asked about rather than
+      acted on. Guessing wrong in one direction costs a question; in the other it moves money the
+      customer just said they did not want moved.
+    """
+    latest = understood.intent
+    if not is_follow_up:
+        return latest
+    if understood.withdraws_earlier_request:
+        return latest if latest.value in READ_ONLY_INTENTS else RequestIntent.UNKNOWN
+    if latest is RequestIntent.UNKNOWN and previous is not None:
+        try:
+            return RequestIntent(previous)
+        except ValueError:
+            return RequestIntent.UNKNOWN
+    return latest
 
 
 class RequestUnderstandingModel(Protocol):

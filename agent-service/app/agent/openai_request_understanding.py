@@ -57,6 +57,9 @@ class _UnderstandingReply(BaseModel):
     )
     asks_procedure: bool = Field(default=False, alias="asksProcedure")
     reports_problem: bool = Field(default=False, alias="reportsProblem")
+    asks_logistics_status: bool = Field(default=False, alias="asksLogisticsStatus")
+    asks_order_status: bool = Field(default=False, alias="asksOrderStatus")
+    withdraws_earlier_request: bool = Field(default=False, alias="withdrawsEarlierRequest")
     mentions_logistics_problem: bool = Field(alias="mentionsLogisticsProblem")
     mentioned_order_id: str | None = Field(default=None, alias="mentionedOrderId")
     mentioned_product_hint: str | None = Field(default=None, alias="mentionedProductHint")
@@ -75,6 +78,10 @@ Return exactly one JSON object with these fields:
 - asksProcedure: boolean -- the user asks how a refund or return works, or what the policy is.
 - reportsProblem: boolean -- the user states a problem, complains, chases an earlier request, or
   claims compensation.
+- asksLogisticsStatus: boolean -- the user asks where their parcel is or how delivery is going.
+- asksOrderStatus: boolean -- the user asks what state their order is in.
+- withdrawsEarlierRequest: boolean -- the latest message cancels or takes back something the user
+  asked for in an earlier message. Always false when there is only one message.
 - mentionsLogisticsProblem: boolean
 - mentionedOrderId: string or null
 - mentionedProductHint: string or null -- the product the user is talking about, in their own words
@@ -89,6 +96,10 @@ Rules:
   and it must never be invented -- a request that names no product gets null.
 - A message usually does several things at once. Set every boolean that is true of it; do not force
   a single reading.
+- The input is either one message, or earlier messages followed by a "Latest message:". When
+  earlier messages are given, every boolean describes the latest message only: a refund asked for
+  earlier and not repeated in the latest message does not make asksForAction true. The order id and
+  the product hint may come from any message; when several were given, use the most recent.
 """
 
 
@@ -108,6 +119,12 @@ def derive_intent(payload: dict[str, Any]) -> RequestIntent:
         return RequestIntent(str(explicit))
     if bool(payload.get("asksForAction")) or bool(payload.get("asksFeasibility")):
         return RequestIntent.REFUND_REQUEST
+    # A question is only read as a question when nothing asked us to act: "快递不动了，我要退款"
+    # sets both, and the request is the part that needs doing.
+    if bool(payload.get("asksLogisticsStatus")):
+        return RequestIntent.LOGISTICS_INQUIRY
+    if bool(payload.get("asksOrderStatus")):
+        return RequestIntent.ORDER_INQUIRY
     return RequestIntent.UNKNOWN
 
 
@@ -134,6 +151,8 @@ class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
             {
                 "asksForAction": reply.asks_for_action,
                 "asksFeasibility": reply.asks_feasibility,
+                "asksLogisticsStatus": reply.asks_logistics_status,
+                "asksOrderStatus": reply.asks_order_status,
                 "intent": reply.intent,
             }
         )
@@ -144,4 +163,5 @@ class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
             "mentionsLogisticsProblem": reply.mentions_logistics_problem,
             "mentionedOrderId": reply.mentioned_order_id,
             "mentionedProductHint": reply.mentioned_product_hint,
+            "withdrawsEarlierRequest": reply.withdraws_earlier_request,
         }

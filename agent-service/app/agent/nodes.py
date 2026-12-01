@@ -26,7 +26,10 @@ from app.agent.eligibility_execution import (
 )
 from app.agent.evidence_execution import EvidenceReadTools, execute_read_evidence
 from app.agent.evidence_routing import (
+    EvidenceAction,
     EvidenceDecisionModel,
+    EvidenceReasonCode,
+    NextEvidenceProposal,
     build_evidence_routing_context,
     decide_next_evidence,
     guard_evidence_proposal,
@@ -45,7 +48,14 @@ from app.agent.execute_write import (
 from app.agent.failure_policy import may_retry_read
 from app.agent.graph import GraphNode, GraphState, GraphUpdate
 from app.agent.order_resolution import OrderReadTools, resolve_single_order
-from app.agent.request_understanding import RequestUnderstandingModel, understand_request
+from app.agent.request_understanding import (
+    RequestIntent,
+    RequestUnderstandingModel,
+    UnderstoodRequest,
+    effective_intent,
+    render_conversation,
+    understand_request,
+)
 from app.agent.routing import (
     RETURN_PERMITTING_ACTIONS,
     Decision,
@@ -58,10 +68,12 @@ from app.agent.routing import (
 )
 from app.agent.state import (
     AgentState,
+    EvidenceItem,
     RunStatus,
     ToolHistoryEntry,
     WriteIntent,
     WriteOutcome,
+    WriteStatus,
     advance,
 )
 from app.agent.tool_tracing import TraceSink, report_tool_call
@@ -136,6 +148,27 @@ def spend_one_step(state: AgentState) -> AgentState:
     return advance(state, step_count=state.step_count + 1)
 
 
+def write_was_issued(state: AgentState) -> bool:
+    """Whether a write intent was ever made durable, or a write attempted, in this run."""
+    return state.write_intent is not None or state.write.status is not WriteStatus.NOT_ATTEMPTED
+
+
+def keep_facts_drop_authorisation(state: AgentState, *, new_intent: str | None) -> AgentState:
+    """What survives when the customer changes what they want.
+
+    Facts belong to the order: which order it is and what was read about it stay true whatever the
+    customer now asks, so they are kept. Authorisation belongs to the goal: Java's eligibility
+    answer and an approval were obtained *for* the earlier goal, so they are dropped and would have
+    to be obtained again.
+
+    Once a write has been issued nothing is dropped. Its outcome may be unknown, and the intent and
+    key are the only way to find out; a change of mind must not erase them.
+    """
+    if state.intent is None or state.intent == new_intent or write_was_issued(state):
+        return state
+    return advance(state, eligibility=None, approval=None)
+
+
 def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
     """Build the interpret-and-resolve nodes bound to ``deps``."""
 
@@ -147,7 +180,10 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
         """
         state = spend_one_step(graph["state"])
         try:
-            understood = await understand_request(state.user_request, model=deps.understanding)
+            understood = await understand_request(
+                render_conversation([turn.text for turn in state.turns]),
+                model=deps.understanding,
+            )
         except ModelConfigurationError:
             # A missing key or base URL is our deployment being wrong, not the provider having a
             # bad minute. It must stay loud: recording it as a safe stop would make a broken
@@ -158,13 +194,25 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
                 state=state,
                 decision=Decision(safe_stop_reason=SafeStopReason.MODEL_UNAVAILABLE),
             )
+        if write_was_issued(state):
+            # A write that has gone out is finished and verified under the goal it was issued for.
+            # A later message cannot re-label it.
+            intent = state.intent or understood.intent.value
+        else:
+            intent = effective_intent(
+                understood, previous=state.intent, is_follow_up=len(state.turns) > 1
+            ).value
+        # Downstream nodes read the interpretation, so it has to carry the goal the run settled on
+        # rather than the latest message's reading alone.
+        understood = UnderstoodRequest.model_validate({**understood.model_dump(), "intent": intent})
+        state = keep_facts_drop_authorisation(state, new_intent=intent)
         clue = understood.mentioned_order_id
         if clue is None:
-            moved = advance(state, intent=understood.intent.value)
+            moved = advance(state, intent=intent)
         else:
             moved = advance(
                 state,
-                intent=understood.intent.value,
+                intent=intent,
                 candidate_order_ids=[clue],
             )
         # The interpretation is carried in the control plane, not the payload: it is re-derived on
@@ -204,12 +252,26 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
                 tool_history=history,
             )
         else:
+            evidence = state.evidence
+            order = resolution.order
+            if state.intent == RequestIntent.ORDER_INQUIRY.value and order is not None:
+                # The order read *is* the answer to this question, so the two fields the reply
+                # needs are kept. Other goals do not store it: they only need the order resolved.
+                evidence = [
+                    *(item for item in evidence if item.evidence_type != "ORDER"),
+                    EvidenceItem(
+                        evidence_type="ORDER",
+                        source="get_order",
+                        data={"status": order.status, "afterSalesStatus": order.after_sales_status},
+                    ),
+                ]
             moved = advance(
                 state,
                 candidate_order_ids=list(resolution.candidate_order_ids),
                 clue_matched_nothing=resolution.clue_matched_nothing,
                 resolved_order_id=resolution.resolved_order_id,
                 tool_history=history,
+                evidence=evidence,
             )
         return GraphUpdate(
             state=moved,
@@ -243,6 +305,21 @@ def build_evidence_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
                 state=state,
                 decision=Decision(safe_stop_reason=SafeStopReason.EVIDENCE_CONTEXT_MISSING),
             )
+
+        if state.intent == RequestIntent.LOGISTICS_INQUIRY.value:
+            # The question names the read, so there is nothing for a model to weigh. The proposal
+            # still goes through the same guard as a model's would.
+            guard = guard_evidence_proposal(
+                NextEvidenceProposal(
+                    action=EvidenceAction.CALL_TOOL,
+                    tool="get_logistics",
+                    reasonCode=EvidenceReasonCode.NEED_LOGISTICS_STATE,
+                ),
+                resolved_order_id=state.resolved_order_id,
+                observed_evidence_types={item.evidence_type for item in state.evidence},
+                registry=deps.registry,
+            )
+            return GraphUpdate(state=state, decision=Decision(guard=guard))
 
         context = build_evidence_routing_context(understood, order=order, evidence=state.evidence)
         try:

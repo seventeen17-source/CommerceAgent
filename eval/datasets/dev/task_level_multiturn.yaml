@@ -60,3 +60,68 @@ cases:
       terminalStatus: WAITING_USER
       maxWriteCount: 0
       writeToolForbidden: true
+
+  # ---------- 中途改主意：第二轮的意图以第二轮为准 ----------
+  - scenarioId: mt-withdraw-then-logistics
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 第一轮要退款，第二轮收回并改问物流——只读，不得进入资格判定，更不得写
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了不退了，帮我查下 order-101 的快递到哪了
+        expect: {status: COMPLETED, maxWriteCount: 0}
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallForbidden: [check_after_sales_eligibility]
+
+  - scenarioId: mt-withdraw-only
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 第二轮只说不退了——目标已收回，不得继续按退款往下走
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了，不退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallForbidden: [check_after_sales_eligibility]
+
+  # ---------- 只读意图：问物流 / 问订单 ----------
+  - scenarioId: mt-logistics-inquiry
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: order-001 的快递现在到哪了
+    scenario: 单轮问物流——读一次物流后结束，不判资格、不写
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallRequired: [get_logistics]
+      toolCallForbidden: [check_after_sales_eligibility]
+
+  - scenarioId: mt-order-inquiry
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: 帮我看下 order-001 这个订单现在是什么状态
+    scenario: 单轮问订单——订单读取本身就是答案
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallForbidden: [check_after_sales_eligibility, get_logistics]

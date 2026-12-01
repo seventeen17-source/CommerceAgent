@@ -46,6 +46,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.agent.ask_clarification import clarification_for
+from app.agent.request_understanding import READ_ONLY_INTENTS, RequestIntent
 from app.agent.routing import Node
 from app.agent.runtime import RunSession, drive_graph
 from app.agent.state import (
@@ -380,9 +381,40 @@ def _safe_stop_message(state: AgentState | None, stop_reason: str | None = None)
     return "处理已停止；最终是否产生资金动作尚需核对。"
 
 
+_INQUIRY_ONLY = "本次仅查询，未发起退款或退货。"
+
+
+def _inquiry_message(state: AgentState) -> str:
+    """The answer to a question, built only from what Java returned for the resolved order.
+
+    Status values are passed through as Java wrote them. Translating them here would be a second
+    vocabulary to keep in step with the backend's, and a wrong translation is a wrong answer.
+    """
+    order_id = state.resolved_order_id
+    wanted = "LOGISTICS" if state.intent == RequestIntent.LOGISTICS_INQUIRY.value else "ORDER"
+    found = next((item for item in state.evidence if item.evidence_type == wanted), None)
+    if order_id is None or found is None:
+        return f"暂时没有查到相关信息，请稍后再试。{_INQUIRY_ONLY}"
+    facts = found.data
+    if wanted == "ORDER":
+        parts = [f"订单 {order_id} 当前状态：{facts.get('status')}"]
+        if facts.get("afterSalesStatus") is not None:
+            parts.append(f"售后状态：{facts.get('afterSalesStatus')}")
+    else:
+        parts = [
+            f"订单 {order_id} 物流状态：{facts.get('status')}",
+            "已签收" if facts.get("signed") else "未签收",
+        ]
+        if facts.get("stalledHours") is not None:
+            parts.append(f"已停滞 {facts.get('stalledHours')} 小时")
+    return f"{'，'.join(parts)}。{_INQUIRY_ONLY}"
+
+
 def _completed_message(state: AgentState | None) -> str:
     if state is None:
         return "已完成（该 run 的 payload 已按保留策略回收，结果明细不再可得）。"
+    if state.intent in READ_ONLY_INTENTS and state.write_intent is None:
+        return _inquiry_message(state)
     if state.verification.status is VerificationStatus.VERIFIED_SUCCESS:
         refund_id = state.verification.resource_id
         if refund_id is None:

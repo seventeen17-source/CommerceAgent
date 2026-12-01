@@ -34,7 +34,7 @@ from app.agent.evidence_routing import (
     EvidenceGuardStatus,
 )
 from app.agent.failure_policy import repeated_no_progress
-from app.agent.request_understanding import RequestIntent
+from app.agent.request_understanding import READ_ONLY_INTENTS, RequestIntent
 from app.agent.state import AgentState, RunStatus, VerificationStatus, WriteStatus
 
 __all__ = [
@@ -50,6 +50,7 @@ __all__ = [
     "budget_exhausted",
     "eligibility_handoff",
     "handoff_reason_for",
+    "is_read_only",
     "route_after_decision",
     "route_after_eligibility",
     "route_after_execute",
@@ -229,6 +230,11 @@ def eligibility_handoff(decision: Decision | None) -> EvidenceGuardDecision:
     )
 
 
+def is_read_only(state: AgentState) -> bool:
+    """Whether the run's goal is a question, which may read and may never write."""
+    return state.intent in READ_ONLY_INTENTS
+
+
 def budget_exhausted(state: AgentState) -> bool:
     """Whether the step budget is already spent.
 
@@ -336,6 +342,9 @@ def route_after_resolve_order(state: AgentState, decision: Decision | None = Non
     if safe_stop_reason_for(state, decision) is not None:
         return Node.SAFE_STOP
     if state.resolved_order_id is not None:
+        if state.intent == RequestIntent.ORDER_INQUIRY.value:
+            # The order read that resolved it already answered the question.
+            return Node.FINALIZE
         return Node.DECIDE_EVIDENCE
     if state.clue_matched_nothing:
         return Node.WAITING_USER
@@ -361,6 +370,19 @@ def route_after_decision(state: AgentState, decision: Decision | None = None) ->
         return Node.SAFE_STOP
     if decision is None:
         return Node.SAFE_STOP
+    if is_read_only(state):
+        # A question ends where its read ends. With the read refused or unavailable the run
+        # finishes without an answer; it never falls through to eligibility, which is the first
+        # step of a write the customer did not ask for.
+        guard = decision.guard
+        if (
+            guard is not None
+            and guard.action is EvidenceAction.CALL_TOOL
+            and guard.status is EvidenceGuardStatus.ALLOWED
+            and not decision.evidence_path_closed
+        ):
+            return Node.EXECUTE_EVIDENCE
+        return Node.FINALIZE
     if decision.evidence_path_closed:
         return Node.CHECK_ELIGIBILITY
     guard = decision.guard
@@ -386,6 +408,8 @@ def route_after_execute(state: AgentState, decision: Decision | None = None) -> 
         return Node.SAFE_STOP
     if decision is not None and decision.retry_current_stage:
         return Node.EXECUTE_EVIDENCE
+    if is_read_only(state):
+        return Node.FINALIZE
     return Node.DECIDE_EVIDENCE
 
 
@@ -413,6 +437,10 @@ def route_after_eligibility(state: AgentState, decision: Decision | None = None)
         return Node.SAFE_STOP
     if decision is not None and decision.retry_current_stage:
         return Node.CHECK_ELIGIBILITY
+    if is_read_only(state):
+        # No edge sends a question here. If one ever does, this is the last place before a write,
+        # and a question finishes without one whatever Java said was allowed.
+        return Node.FINALIZE
     snapshot = state.eligibility
     if snapshot is None:
         # Only reachable if a node failed without declaring why; the safe_stop node will refuse to

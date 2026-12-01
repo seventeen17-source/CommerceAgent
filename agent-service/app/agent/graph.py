@@ -96,7 +96,9 @@ _CONDITIONAL_TARGETS: Final[dict[Node, frozenset[Node]]] = {
     Node.DECIDE_EVIDENCE: frozenset(
         {Node.EXECUTE_EVIDENCE, Node.CHECK_ELIGIBILITY, Node.SAFE_STOP, Node.FINALIZE}
     ),
-    Node.EXECUTE_EVIDENCE: frozenset({Node.DECIDE_EVIDENCE, Node.EXECUTE_EVIDENCE, Node.SAFE_STOP}),
+    Node.EXECUTE_EVIDENCE: frozenset(
+        {Node.DECIDE_EVIDENCE, Node.EXECUTE_EVIDENCE, Node.SAFE_STOP, Node.FINALIZE}
+    ),
     Node.CHECK_ELIGIBILITY: frozenset(
         {
             Node.REQUEST_APPROVAL,
