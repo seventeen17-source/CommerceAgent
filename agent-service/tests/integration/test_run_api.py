@@ -321,6 +321,9 @@ def test_supplying_clarification_advances_the_waiting_run(
     # this request's memory would be invisible to the next resume.
     assert payload.user_request.endswith("订单 order-001")
     assert "follow-up" in payload.user_request
+    # ...and it is stored as its own turn, after the one that opened the run.
+    assert [turn.index for turn in payload.turns] == [0, 1]
+    assert payload.turns[1].text == "订单 order-001"
 
 
 def test_resuming_a_waiting_run_advances_it(

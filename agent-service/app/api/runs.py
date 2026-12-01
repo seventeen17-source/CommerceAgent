@@ -49,12 +49,14 @@ from app.agent.ask_clarification import clarification_for
 from app.agent.routing import Node
 from app.agent.runtime import RunSession, drive_graph
 from app.agent.state import (
+    USER_TURN_SEPARATOR,
     AgentState,
     ApprovalSnapshot,
     RunStatus,
     VerificationStatus,
     WriteStatus,
     advance,
+    append_user_turn,
 )
 from app.agent.wiring import build_agent_graph
 from app.clients.commerce_client import CommerceClient
@@ -610,11 +612,12 @@ async def submit_input(
     record = _owned_run(store, run_id, call)
     driver = _driver(request)
     driver.check(settings)
-    merged = _merge_user_input(_payload_of(record), body.message)
+    # Called for its refusal: a follow-up that would not fit is a 422 while the run still waits.
+    _merge_user_input(_payload_of(record), body.message)
     resumed = _resume(store, record, current_node=Node.UNDERSTAND.value, next_action=_UNDERSTAND)
     session = RunSession(store, resumed)
     session.checkpoint(
-        state=advance(session.state, user_request=merged),
+        state=append_user_turn(session.state, body.message),
         current_node=Node.UNDERSTAND.value,
         next_action=_UNDERSTAND,
     )
@@ -801,8 +804,9 @@ def _resume(
 _UNDERSTAND = Node.UNDERSTAND.value
 
 #: How a follow-up is appended to the original request. A visible marker rather than a bare
-#: concatenation, so a reviewer reading the payload can tell what the user typed when.
-_USER_INPUT_SEPARATOR = "\n\n[follow-up] "
+#: concatenation, so a reviewer reading the payload can tell what the user typed when. Owned by the
+#: state module, which checks the joined text against the stored turns.
+_USER_INPUT_SEPARATOR = USER_TURN_SEPARATOR
 
 #: The same cap ``AgentState.user_request`` declares. Duplicated deliberately: refusing with a clear
 #: 422 needs the number *before* anything is constructed, and a behavioural test asserts that 4000

@@ -15,7 +15,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.agent.routing import Node
-from app.agent.state import AgentState, WriteIntent, WriteOutcome
+from app.agent.state import AgentState, WriteIntent, WriteOutcome, advance, append_user_turn
 from app.agent.wiring import build_agent_graph
 from app.api.runs import _USER_REQUEST_MAX, GraphRunDriver, _merge_user_input
 from app.config.settings import Settings
@@ -77,6 +77,49 @@ def test_a_follow_up_is_appended_and_never_truncated() -> None:
 
     assert merged.startswith("我要退款")
     assert merged.endswith("补充：订单号 order-001")
+
+
+def test_the_first_message_is_turn_zero() -> None:
+    state = make_state(user_request="我要退款")
+
+    assert [(turn.index, turn.text) for turn in state.turns] == [(0, "我要退款")]
+
+
+def test_a_follow_up_becomes_its_own_turn_and_the_request_follows() -> None:
+    state = append_user_turn(make_state(user_request="我要退款"), "订单 order-001")
+
+    assert [(turn.index, turn.text) for turn in state.turns] == [
+        (0, "我要退款"),
+        (1, "订单 order-001"),
+    ]
+    assert state.user_request == _merge_user_input(
+        make_state(user_request="我要退款"), "订单 order-001"
+    )
+
+
+def test_a_checkpoint_written_before_turns_existed_still_loads() -> None:
+    old = make_state(user_request="我要退款").model_dump(mode="json")
+    del old["turns"]
+
+    restored = AgentState.model_validate(old)
+
+    assert [turn.text for turn in restored.turns] == ["我要退款"]
+
+
+def test_the_request_cannot_change_without_a_turn_recording_it() -> None:
+    state = make_state(user_request="我要退款")
+
+    with pytest.raises(ValueError, match="turns joined in order"):
+        advance(state, user_request="我要退款，订单 order-002")
+
+
+def test_turns_out_of_order_are_refused() -> None:
+    state = append_user_turn(make_state(user_request="我要退款"), "订单 order-001")
+    payload = state.model_dump(mode="json")
+    payload["turns"].reverse()
+
+    with pytest.raises(ValueError, match="numbered"):
+        AgentState.model_validate(payload)
 
 
 def test_a_follow_up_that_does_not_fit_is_refused_rather_than_cut() -> None:

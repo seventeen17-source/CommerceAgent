@@ -105,6 +105,33 @@ class VerificationStatus(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
+#: What joins the customer's turns into ``AgentState.user_request``. Kept here, next to the
+#: invariant that uses it, so the text the model reads and the turns it was built from cannot be
+#: joined two different ways.
+USER_TURN_SEPARATOR = "\n\n[follow-up] "
+
+
+class TurnRole(StrEnum):
+    """Who said a turn. Only the customer speaks in stored turns so far."""
+
+    USER = "USER"
+
+
+class ConversationTurn(BaseModel):
+    """One thing the customer said, in the order they said it.
+
+    Untrusted text, exactly like ``user_request``: it may guide intent understanding and nothing
+    else. The verified facts a run has collected stay in their own structured fields and are never
+    restated here.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index: int = Field(ge=0)
+    role: TurnRole = TurnRole.USER
+    text: str = Field(min_length=1, max_length=4000)
+
+
 class PrincipalContext(BaseModel):
     """Authenticated identity facts derived by the security layer."""
 
@@ -277,7 +304,12 @@ class AgentState(BaseModel):
     run_id: UUID
     principal: PrincipalContext
     # Untrusted natural-language input. It may guide intent understanding but never authorization.
+    #
+    # A derived view: always the customer's turns joined by ``USER_TURN_SEPARATOR`` (checked below).
+    # ``turns`` is what is stored; this is what the understanding step currently reads.
     user_request: str = Field(min_length=1, max_length=4000)
+    #: The conversation as ordered turns. One turn per message the customer sent to this run.
+    turns: list[ConversationTurn] = Field(default_factory=list)
 
     intent: str | None = Field(default=None, max_length=100, pattern=_IDENTIFIER_PATTERN)
     candidate_order_ids: list[Identifier] = Field(default_factory=list)
@@ -311,6 +343,31 @@ class AgentState(BaseModel):
     write_intent: WriteIntent | None = None
     verification: VerificationOutcome = Field(default_factory=VerificationOutcome)
     status: RunStatus = RunStatus.RUNNING
+
+    @model_validator(mode="before")
+    @classmethod
+    def derive_turns_when_absent(cls, data: Any) -> Any:
+        """Read a payload written before turns existed as a one-turn conversation.
+
+        Checkpoints already in the database carry only ``user_request``. Refusing them would strand
+        every waiting run, so the whole text becomes turn 0. A follow-up merged into that text
+        before this change stays inside turn 0: the boundary was never recorded, and guessing it
+        back from the separator would invent a fact.
+        """
+        if isinstance(data, dict) and not data.get("turns"):
+            text = data.get("user_request")
+            if isinstance(text, str):
+                return {**data, "turns": [{"index": 0, "role": TurnRole.USER.value, "text": text}]}
+        return data
+
+    @model_validator(mode="after")
+    def turns_and_request_agree(self) -> AgentState:
+        """Fail closed if the stored turns and the text the model reads have drifted apart."""
+        if [turn.index for turn in self.turns] != list(range(len(self.turns))):
+            raise ValueError("turns must be numbered 0..n-1 in order")
+        if USER_TURN_SEPARATOR.join(turn.text for turn in self.turns) != self.user_request:
+            raise ValueError("user_request must be the customer's turns joined in order")
+        return self
 
     @model_validator(mode="after")
     def validate_budgets(self) -> AgentState:
@@ -369,3 +426,21 @@ def advance(state: AgentState, /, **changes: Any) -> AgentState:
     rather than letting it become a 500, because "we refused to continue" is not "we broke".
     """
     return AgentState.model_validate({**state.model_dump(), **changes})
+
+
+def append_user_turn(state: AgentState, text: str) -> AgentState:
+    """Return ``state`` with one more customer turn, and ``user_request`` rebuilt to match.
+
+    The only way a follow-up may enter the state. Changing ``user_request`` alone is refused by
+    :meth:`AgentState.turns_and_request_agree`, so a message cannot reach the model without also
+    being recorded as the turn it was.
+    """
+    turns = [
+        *(turn.model_dump() for turn in state.turns),
+        {"index": len(state.turns), "role": TurnRole.USER.value, "text": text},
+    ]
+    return advance(
+        state,
+        turns=turns,
+        user_request=USER_TURN_SEPARATOR.join(str(turn["text"]) for turn in turns),
+    )
