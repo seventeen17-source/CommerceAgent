@@ -64,6 +64,7 @@ from scorers.business_state import (
     score_business_state,
     score_support_ticket_state,
 )
+from task_report import Attempt, build_report
 from world_lock import EvalWorldBusy, EvalWorldUnavailable, hold_eval_world
 
 AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8700/api/v1/agent")
@@ -776,6 +777,22 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
     )
 
 
+def _attempt(case: dict[str, Any], order_id: str) -> Outcome:
+    """One attempt, with "the service is not there" reported as infrastructure.
+
+    Only a refused connection is reclassified. A read timeout is left to propagate: an Agent that
+    hangs is a fact about the Agent, and calling it infrastructure would hide it from the score.
+    """
+    try:
+        return run_case(case, order_id)
+    except httpx.ConnectError as exc:
+        return Outcome(
+            case.get("scenarioId") or case["caseId"],
+            "infrastructure",
+            f"a service refused the connection: {exc.request.url.host}:{exc.request.url.port}",
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the US1 eval dataset.")
     parser.add_argument("--dataset", required=True, type=Path)
@@ -787,26 +804,70 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--order-id", default="order-001", help="the order the case writes against"
     )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="run every case this many times; one attempt cannot tell a flaky case from a stable one",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="write a JSON report in the shape eval/tools/gate.py reads",
+    )
     args = parser.parse_args(argv)
+    if args.repeat < 1:
+        parser.error("--repeat must be at least 1")
 
     cases = load_cases(args.dataset)
     if args.case:
         cases = [c for c in cases if (c.get("scenarioId") or "") == args.case]
         if not cases:
             raise SystemExit(f"no case with scenarioId {args.case!r}")
+
+    outcomes: list[Outcome] = []
+    attempts: list[Attempt] = []
     try:
         with hold_eval_world(COMMERCE_DSN):
-            outcomes = [run_case(case, args.order_id) for case in cases]
+            # Case by case rather than round by round: every attempt resets the world anyway, and a
+            # batch interrupted half-way then holds complete cases instead of one attempt of each.
+            for case in cases:
+                for number in range(1, args.repeat + 1):
+                    outcome = _attempt(case, args.order_id)
+                    outcomes.append(outcome)
+                    attempts.append(
+                        Attempt(outcome.case_id, number, outcome.kind, outcome.detail)
+                    )
+                    label = f"{number}/{args.repeat} " if args.repeat > 1 else ""
+                    print(
+                        f"[{outcome.kind:>14}] {label}{outcome.case_id}: {outcome.detail}",
+                        flush=True,
+                    )
     except (EvalWorldBusy, EvalWorldUnavailable) as exc:
         print(f"[infrastructure] {exc}")
         return 2
-    for outcome in outcomes:
-        print(f"[{outcome.kind:>14}] {outcome.case_id}: {outcome.detail}")
+
+    report = build_report(attempts, dataset=str(args.dataset), repeat=args.repeat)
     print(
         json.dumps(
             {o.kind: sum(1 for x in outcomes if x.kind == o.kind) for o in outcomes}
         )
     )
+    if args.repeat > 1:
+        print(json.dumps(report["summary"]))
+        for entry in report["cases"]:
+            if entry["stability"] != "stable_pass":
+                print(
+                    f"  {entry['stability']:<11} {entry['passed']}/{entry['total']} "
+                    f"{entry['scenarioId']}"
+                )
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print(f"report: {args.out}")
 
     # Infrastructure failures are returned as their own exit code so a caller can never mistake them
     # for a poor model score.

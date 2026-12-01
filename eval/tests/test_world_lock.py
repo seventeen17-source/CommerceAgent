@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 psycopg = pytest.importorskip("psycopg")
 
-from world_lock import (  # noqa: E402 - path set above
+from world_lock import (
     EvalWorldBusy,
     EvalWorldUnavailable,
     hold_eval_world,

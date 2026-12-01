@@ -45,6 +45,21 @@ $python = "E:\dddata\CommerceAgent\agent-service\.venv\Scripts\python.exe"
    第二批直接以 `[infrastructure]`、退出码 2 拒绝。手动调 reset（Flow Playground、curl）不受这把锁约束，
    跑批期间不要手动 reset。要真正并发跑任务级用例，需要每个 worker 一个独立数据库（tasks T166）。
 
+5. **本机起 Agent 时把库地址钉成 IPv4**：`localhost` 在这台机器上先解析到 `::1`，每次建连等满超时，
+   一个 run 会从几秒变成一分半。启动前设 `$env:POSTGRES_HOST = "127.0.0.1"`。
+
+## 任务级：重复跑与对比
+
+```powershell
+# 每个场景跑 3 次，结果落盘（需要 PostgreSQL + Java(dev,eval) + Agent 都在跑）
+& $python eval/runner.py --dataset eval/datasets/dev/task_level.yaml --repeat 3 --out eval/reports/after.json
+
+# 和上一次逐条对比：新失败 / 新通过 / 一直失败 / 时好时坏
+& $python eval/tools/gate.py --baseline eval/reports/before.json --current eval/reports/after.json
+```
+
+`infrastructure`（reset 失败、服务拒绝连接）不计入通过率的分母。
+
 ## 产出
 
 - 控制台：通过率、p50/p95、重试、限流等待、平均 token
