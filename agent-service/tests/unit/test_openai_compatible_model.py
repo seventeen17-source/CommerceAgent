@@ -259,6 +259,36 @@ async def test_a_long_answer_is_kept_as_a_marked_prefix() -> None:
     assert len(usage.raw_content) == MAX_RAW_CONTENT_CHARS
 
 
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [(None, "absent"), (False, False), (True, True)],
+)
+@pytest.mark.asyncio
+async def test_the_thinking_switch_is_sent_only_when_it_is_set(
+    setting: bool | None, expected: object
+) -> None:
+    """Unset must send nothing: a provider that does not know the field may refuse the request."""
+    sent: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}]},
+        )
+
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        enable_thinking=setting,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        await client.complete_json(system_prompt="s", user_prompt="u")
+
+    assert sent[0].get("enable_thinking", "absent") == expected
+
+
 @pytest.mark.asyncio
 async def test_the_request_is_measured_so_encoding_damage_is_visible() -> None:
     """A mangled body keeps its character count but loses bytes: that gap is the detector."""

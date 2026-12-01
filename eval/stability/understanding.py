@@ -483,7 +483,8 @@ def main(argv: list[str] | None = None) -> int:
             model_name=args.model or settings.model_name,
             temperature=0.0,
             timeout_seconds=args.timeout_seconds,
-        total_deadline_seconds=max(20.0, args.timeout_seconds * 2),
+            total_deadline_seconds=max(20.0, args.timeout_seconds * 2),
+            enable_thinking=settings.model_enable_thinking,
         ) as client:
             tasks = []
             for result in results:

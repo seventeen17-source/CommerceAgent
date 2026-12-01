@@ -85,6 +85,12 @@ class Settings(BaseSettings):
     model_max_attempts: int = 2
     #: Wall-clock ceiling for one call, retries and backoff included.
     model_total_deadline_seconds: float = 20.0
+    #: Whether the model may emit a reasoning pass before its answer. Unset sends nothing, which is
+    #: the only safe default: the parameter is a provider extension (Qwen on DashScope-compatible
+    #: endpoints), and other providers may refuse a request that carries it. Both model stages fill
+    #: in a small JSON object whose decision lives in code, so ``false`` is the useful setting where
+    #: the provider supports it -- measured on qwen3.8-max, roughly 7 s per call became under 2 s.
+    model_enable_thinking: bool | None = None
 
     @property
     def is_model_api_key_configured(self) -> bool:

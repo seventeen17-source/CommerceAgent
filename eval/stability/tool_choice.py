@@ -152,6 +152,7 @@ async def main_async(args: argparse.Namespace) -> int:
         temperature=0.0,
         timeout_seconds=10.0,
         total_deadline_seconds=20.0,
+        enable_thinking=settings.model_enable_thinking,
     ) as client:
         for case in cases:
             results.append(await run_case(case, repeat=args.repeat, client=client))

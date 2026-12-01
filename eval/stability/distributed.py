@@ -189,7 +189,14 @@ def matches(output: dict[str, Any], expect: dict[str, Any]) -> bool:
     return all(output.get(key) == wanted for key, wanted in expect.items())
 
 
-def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool:
+def worker_once(
+    client: Any,
+    *,
+    base_url: str,
+    api_key: Any,
+    model: str,
+    enable_thinking: bool | None = None,
+) -> bool:
     """Take one task, run it, record it. Returns False when the queue is empty.
 
     The task is moved out of the queue *before* the model call, not after: with the move after, a
@@ -218,7 +225,15 @@ def worker_once(client: Any, *, base_url: str, api_key: Any, model: str) -> bool
     output: dict[str, Any] = {}
     try:
         asyncio.run(
-            _run_one(task, usage, base_url, api_key, model, lambda value: output.update(value))
+            _run_one(
+                task,
+                usage,
+                base_url,
+                api_key,
+                model,
+                lambda value: output.update(value),
+                enable_thinking,
+            )
         )
     except Exception as exc:  # noqa: BLE001 - a failed task must be recorded, not raised
         error = f"{type(exc).__name__}: {exc}"
@@ -275,6 +290,7 @@ async def _run_one(
     api_key: Any,
     model: str,
     sink: Any,
+    enable_thinking: bool | None = None,
 ) -> None:
     async with OpenAICompatibleJsonClient(
         base_url=base_url,
@@ -283,6 +299,7 @@ async def _run_one(
         temperature=0.0,
         timeout_seconds=10.0,
         total_deadline_seconds=20.0,
+        enable_thinking=enable_thinking,
     ) as client:
         adapter = OpenAICompatibleRequestUnderstandingModel(client, on_usage=usage.append)
         understood = await understand_request(task.request, model=adapter)
@@ -310,6 +327,7 @@ def run_worker(limit: int) -> None:
             base_url=settings.model_base_url,
             api_key=settings.model_api_key,
             model=settings.model_name,
+            enable_thinking=settings.model_enable_thinking,
         ):
             break
         handled += 1

@@ -126,6 +126,7 @@ class OpenAICompatibleJsonClient:
         max_attempts: int = 2,
         retry_base_seconds: float = 0.5,
         total_deadline_seconds: float = 20.0,
+        enable_thinking: bool | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         normalized_base_url = base_url.strip().rstrip("/")
@@ -153,6 +154,9 @@ class OpenAICompatibleJsonClient:
         #: failing fast. The deadline is what turns "retries" from an unbounded amplifier into a
         #: bounded policy.
         self._total_deadline_seconds = total_deadline_seconds
+        #: ``None`` sends nothing. ``enable_thinking`` is a provider extension, not part of the
+        #: OpenAI surface, and a provider that does not know it may reject the whole request.
+        self._enable_thinking = enable_thinking
         self._client = httpx.AsyncClient(
             base_url=f"{normalized_base_url}/",
             timeout=timeout_seconds,
@@ -192,18 +196,18 @@ class OpenAICompatibleJsonClient:
         # The body is built explicitly so the exact bytes can be hashed and measured. Posting with
         # ``json=`` would have httpx serialise a second time, and then the hash would describe a
         # different byte string than the one that left the process.
-        request_body = json.dumps(
-            {
-                "model": self._model_name,
-                "temperature": self._temperature,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            },
-            ensure_ascii=False,
-        ).encode("utf-8")
+        body: dict[str, object] = {
+            "model": self._model_name,
+            "temperature": self._temperature,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if self._enable_thinking is not None:
+            body["enable_thinking"] = self._enable_thinking
+        request_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
 
         started = time.perf_counter()
         attempts = 0

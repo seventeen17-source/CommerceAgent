@@ -62,6 +62,7 @@ def _available_columns(connection: Any, table: str = "agent.eval_calls") -> set[
             _available = {row[0] for row in cursor.fetchall()}
     return _available
 
+
 _warned = False
 
 

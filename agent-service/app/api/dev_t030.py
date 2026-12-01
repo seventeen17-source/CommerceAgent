@@ -120,6 +120,7 @@ async def run_t030_live(
             model_name=settings.model_name,
             temperature=settings.model_temperature,
             timeout_seconds=settings.model_timeout_seconds,
+            enable_thinking=settings.model_enable_thinking,
         ) as model_client:
             understood = await understand_request(
                 body.user_request,
