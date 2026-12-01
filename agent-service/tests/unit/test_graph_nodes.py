@@ -35,6 +35,7 @@ from app.agent.routing import (
     SafeStopReason,
     route_after_decision,
     route_after_eligibility,
+    route_after_understand,
 )
 from app.agent.state import (
     AgentState,
@@ -52,6 +53,11 @@ from app.clients.models import (
     OrderSnapshot,
     OrderSummary,
     RefundResult,
+)
+from app.llm.openai_compatible import (
+    ModelClientError,
+    ModelConfigurationError,
+    ModelResponseError,
 )
 from app.tools.models import ToolEnvelope
 from app.tools.registry import ToolRegistry
@@ -1020,3 +1026,80 @@ class TestLifecycleNodes:
         assert terminal.reason is None
         # The run stays resumable, which is the whole point of not calling it terminal.
         assert update["state"].is_terminal is False
+
+
+class _SilentModel:
+    """A model that never answers: stands in for a timeout, a 5xx or an unreadable reply."""
+
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    async def understand_request(self, user_request: str) -> object:
+        raise self._error
+
+    async def decide_next_evidence(self, context: object) -> object:
+        raise self._error
+
+
+class TestModelUnavailable:
+    """A model that does not answer ends the run with a reason, not with an exception."""
+
+    @pytest.mark.asyncio
+    async def test_understanding_without_an_answer_safe_stops_with_the_reason(self) -> None:
+        model = _SilentModel(ModelClientError("model request failed (DEADLINE_BUDGET_EXCEEDED)"))
+        nodes = build_read_nodes(make_deps(understanding=model, orders=None))
+        update = await nodes[Node.UNDERSTAND]({"state": make_state(intent=None)})
+
+        assert update["decision"].safe_stop_reason is SafeStopReason.MODEL_UNAVAILABLE
+        assert route_after_understand(update["state"], update["decision"]) is Node.SAFE_STOP
+        # The attempt was made, so it is charged; nothing about the request was learned.
+        assert update["state"].step_count == 1
+        assert update["state"].intent is None
+
+        stopped = await build_lifecycle_nodes()[Node.SAFE_STOP](
+            {"state": update["state"], "decision": update["decision"]}
+        )
+        terminal = stopped["decision"].terminal
+        assert terminal is not None
+        assert terminal.status is RunStatus.SAFE_STOP
+        assert terminal.reason is SafeStopReason.MODEL_UNAVAILABLE
+
+    @pytest.mark.asyncio
+    async def test_evidence_routing_without_an_answer_does_not_fall_through_to_eligibility(
+        self,
+    ) -> None:
+        """A denied proposal hands off to Java; a missing one has nothing to hand off."""
+        model = _SilentModel(ModelResponseError("model reply was not JSON"))
+        nodes = build_evidence_nodes(make_evidence_deps(model=model, tools=FakeEvidenceTools()))
+        update = await nodes[Node.DECIDE_EVIDENCE](
+            {
+                "state": make_state(resolved_order_id="order-001"),
+                "understood": make_understood(),
+                "resolution": make_resolution(),
+            }
+        )
+
+        assert update["decision"].safe_stop_reason is SafeStopReason.MODEL_UNAVAILABLE
+        assert update["decision"].guard is None
+        assert route_after_decision(update["state"], update["decision"]) is Node.SAFE_STOP
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stage", [Node.UNDERSTAND, Node.DECIDE_EVIDENCE])
+    async def test_a_misconfigured_model_stays_loud(self, stage: Node) -> None:
+        """A missing key is our deployment being wrong, and must not read as a sensible ending."""
+        model = _SilentModel(ModelConfigurationError("MODEL_API_KEY is not set"))
+        if stage is Node.UNDERSTAND:
+            node = build_read_nodes(make_deps(understanding=model, orders=None))[stage]
+            graph: GraphState = {"state": make_state()}
+        else:
+            node = build_evidence_nodes(make_evidence_deps(model=model, tools=FakeEvidenceTools()))[
+                stage
+            ]
+            graph = {
+                "state": make_state(resolved_order_id="order-001"),
+                "understood": make_understood(),
+                "resolution": make_resolution(),
+            }
+
+        with pytest.raises(ModelConfigurationError):
+            await node(graph)

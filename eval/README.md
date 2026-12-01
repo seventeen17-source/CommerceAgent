@@ -45,8 +45,10 @@ $python = "E:\dddata\CommerceAgent\agent-service\.venv\Scripts\python.exe"
    第二批直接以 `[infrastructure]`、退出码 2 拒绝。手动调 reset（Flow Playground、curl）不受这把锁约束，
    跑批期间不要手动 reset。要真正并发跑任务级用例，需要每个 worker 一个独立数据库（tasks T166）。
 
-5. **本机起 Agent 时把库地址钉成 IPv4**：`localhost` 在这台机器上先解析到 `::1`，每次建连等满超时，
-   一个 run 会从几秒变成一分半。启动前设 `$env:POSTGRES_HOST = "127.0.0.1"`。
+5. **库地址不要配成 `localhost`**：这台机器上它先解析到 `::1`，每次建连等满超时，一个 run 会从
+   几秒变成一分半。默认值已是 `127.0.0.1`；只有在 `.env` 或环境变量里自己改回 `localhost` 才会复现。
+6. **模型服务没回答不算 Agent 失败**：run 以 `SAFE_STOP / MODEL_UNAVAILABLE` 结束时记为
+   `infrastructure`。任务级基线是 `eval/baselines/task-level.json`。
 
 ## 任务级：重复跑与对比
 

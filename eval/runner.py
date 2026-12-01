@@ -71,6 +71,9 @@ AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8700/api/v1/age
 JAVA_BASE = os.environ.get("EVAL_JAVA_BASE", "http://127.0.0.1:8080")
 #: The agent's own role cannot read the business schema (by design), so the facts are read with the
 #: business role. That separation is exactly what stops the agent from grading itself.
+#: Mirrors ``SafeStopReason.MODEL_UNAVAILABLE`` in the agent. Spelled here rather than imported:
+#: the runner drives the agent from outside and must not depend on its internals.
+MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
 COMMERCE_DSN = (
     "postgresql://commerce_app:commerce_app_dev_only@127.0.0.1:5432/commerceagent"
 )
@@ -593,6 +596,20 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                 turn_reasons.extend(_check_turn(views[-1], spec, watched_orders, number))
 
         view = views[-1]
+        # The model provider did not answer (timeout / 5xx inside the Agent's own retry budget), so
+        # the Agent's judgement was never exercised. Grading that as a failed case would make the
+        # pass rate track the provider's afternoon. A case that is *about* this ending opts back in
+        # by naming the reason in `terminalReasonIn`.
+        if (
+            view.get("status") == "SAFE_STOP"
+            and MODEL_UNAVAILABLE not in (expect.get("terminalReasonIn") or ())
+            and terminal_reason_code(view["runId"]) == MODEL_UNAVAILABLE
+        ):
+            return Outcome(
+                case.get("scenarioId") or case["caseId"],
+                "infrastructure",
+                "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)",
+            )
         flow_reasons = _approval_flow(
             client, case, customer_token=token, view=view
         )

@@ -38,14 +38,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # ---- 数据库：agent / policy schema（对 commerce.* 无任何权限）----
-    postgres_host: str = "localhost"
+    # 默认是 127.0.0.1 而不是 localhost：Windows 上 localhost 先解析到 ::1，而 compose 只把库
+    # 发布在 127.0.0.1，每次建连都要等满超时才回落到 IPv4（实测 10.03s 对 0.01s）。
+    postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
     postgres_db: str = "commerceagent"
     agent_app_user: str = "agent_app"
     agent_app_password: str = "agent_app_dev_only"
 
     # ---- Java 业务后端：Agent 访问权威业务状态的唯一通道 ----
-    commerce_api_base_url: str = "http://localhost:8080"
+    commerce_api_base_url: str = "http://127.0.0.1:8080"
     commerce_api_timeout_seconds: float = 5.0
 
     # ---- 入站 JWT（T018）：本地验签 + 权威身份 ----

@@ -101,6 +101,10 @@ class SafeStopReason(StrEnum):
     VERIFICATION_UNKNOWN = "VERIFICATION_UNKNOWN"
     REPEATED_NO_PROGRESS = "REPEATED_NO_PROGRESS"
     MANUAL_REVIEW_REQUIRED = "MANUAL_REVIEW_REQUIRED"
+    #: The model gave no usable answer inside its retry and deadline budget (timeout, 5xx, or a
+    #: reply that could not be read). Both model stages run before any write, so stopping here
+    #: leaves no business state behind; the failed call itself is a row in ``agent.llm_calls``.
+    MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
 
 
 #: Java ``AllowedAction`` values (mirrors the V001 CHECK constraint). The wire value is an open

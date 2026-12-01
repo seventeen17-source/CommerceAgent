@@ -71,6 +71,7 @@ from app.agent.verify_business_state import (
     verify_return_business_state,
 )
 from app.clients.models import TicketResult
+from app.llm.openai_compatible import ModelClientError, ModelConfigurationError
 from app.tools.models import ToolEnvelope
 from app.tools.registry import ToolRegistry
 
@@ -145,7 +146,18 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
         model-supplied id is a clue about which order to ask Java about, not authority over it.
         """
         state = spend_one_step(graph["state"])
-        understood = await understand_request(state.user_request, model=deps.understanding)
+        try:
+            understood = await understand_request(state.user_request, model=deps.understanding)
+        except ModelConfigurationError:
+            # A missing key or base URL is our deployment being wrong, not the provider having a
+            # bad minute. It must stay loud: recording it as a safe stop would make a broken
+            # install look like a run that ended sensibly.
+            raise
+        except ModelClientError:
+            return GraphUpdate(
+                state=state,
+                decision=Decision(safe_stop_reason=SafeStopReason.MODEL_UNAVAILABLE),
+            )
         clue = understood.mentioned_order_id
         if clue is None:
             moved = advance(state, intent=understood.intent.value)
@@ -233,7 +245,18 @@ def build_evidence_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
             )
 
         context = build_evidence_routing_context(understood, order=order, evidence=state.evidence)
-        proposal = await decide_next_evidence(context, model=deps.evidence_model)
+        try:
+            proposal = await decide_next_evidence(context, model=deps.evidence_model)
+        except ModelConfigurationError:
+            raise
+        except ModelClientError:
+            # Not handed to eligibility the way a denied proposal is: there, the model answered and
+            # the guard said no. Here nobody answered, so there is no proposal to be cautious about
+            # and skipping evidence would be a decision this node has no basis to make.
+            return GraphUpdate(
+                state=state,
+                decision=Decision(safe_stop_reason=SafeStopReason.MODEL_UNAVAILABLE),
+            )
         guard = guard_evidence_proposal(
             proposal,
             resolved_order_id=state.resolved_order_id,

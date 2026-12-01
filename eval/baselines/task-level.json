@@ -1,0 +1,992 @@
+{
+  "dataset": "eval\\datasets\\dev\\task_level.yaml",
+  "repeat": 3,
+  "generatedAt": "2026-12-01T06:07:29.409571+00:00",
+  "summary": {
+    "cases": 39,
+    "attemptsPassed": 110,
+    "attemptsGraded": 112,
+    "attemptsInfrastructure": 5,
+    "stable_pass": 38,
+    "stable_fail": 0,
+    "flaky": 1,
+    "not_graded": 0
+  },
+  "cases": [
+    {
+      "scenarioId": "tl-refund-single-word",
+      "passed": 1,
+      "total": 3,
+      "rate": 0.3333333333333333,
+      "infrastructure": 0,
+      "stability": "flaky",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "fail",
+          "detail": "expected 1 refund row(s), found 0; expected status COMPLETED, got WAITING_USER; tool order did not contain the required sequence ['get_logistics', 'create_refund_request']: observed []"
+        },
+        {
+          "attempt": 3,
+          "kind": "fail",
+          "detail": "expected 1 refund row(s), found 0; expected status COMPLETED, got WAITING_USER; tool order did not contain the required sequence ['get_logistics', 'create_refund_request']: observed []"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-permission-question",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-polite",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-urgent",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-dont-want",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-not-as-pictured",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-permission",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-ambiguous-again",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-ambiguous-plain",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-ambiguous-vague",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-clue-earphone",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-clue-earphone-dont-want",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-approval-plain",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-approval-permission",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-degraded-refund",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-degraded-permission",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-manual-review",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-idempotent",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-mixed-intent",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-long-complaint",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-dont-want-permission",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-ambiguous-two-items",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-degraded-urgent",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-manual-review-polite",
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0,
+      "infrastructure": 1,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "infrastructure",
+          "detail": "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-idempotent-return",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-idempotent-long-refund",
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0,
+      "infrastructure": 1,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "infrastructure",
+          "detail": "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-unknown-order-number",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-foreign-order-number",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-approval-denied",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-approval-self-denied",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-plus-complaint",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-plus-invoice-ask",
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0,
+      "infrastructure": 1,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "infrastructure",
+          "detail": "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-no-exchange",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-long-details",
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0,
+      "infrastructure": 1,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "infrastructure",
+          "detail": "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-return-long-details",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-refund-angry",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-degraded-angry",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-manual-review-angry",
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0,
+      "infrastructure": 1,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "infrastructure",
+          "detail": "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)"
+        }
+      ]
+    },
+    {
+      "scenarioId": "tl-ambiguous-refund-return",
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0,
+      "infrastructure": 0,
+      "stability": "stable_pass",
+      "attempts": [
+        {
+          "attempt": 1,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 2,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        },
+        {
+          "attempt": 3,
+          "kind": "pass",
+          "detail": "business state matches the case"
+        }
+      ]
+    }
+  ]
+}
