@@ -2,6 +2,59 @@
 
 > 这是项目的唯一阶段导航文件。每次开始开发先看这里，再去 `tasks.md` 找当前阶段任务。
 
+## 接手速读（新开对话先读这一节，更新于 2026-12-01 17:10 北京时间）
+
+**现在在做什么**：让 Agent 支持大规模评测、多轮对话、中途改主意、上下文压缩。规格在 `specs/003-agent-eval-context/`，任务清单是其中 `tasks.md` 的 Phase 9。当天的过程与决策在 `docs/devlog/2026-12-01.md`。
+
+**代码在哪**：分支 `feat/agent-eval-context`，最新提交 `8db1b35`，领先 `origin/dev/002-commerce-after-sales-mvp` 74 个提交，**全部只在本地，没有推送**。
+
+**已经做完并验证过的**
+
+| 能力 | 说明 | 证据 |
+|---|---|---|
+| 对话按轮保存 | 每条用户消息单独存一轮，不再拼成一个字符串 | 单元/集成测试 715 通过 |
+| 只读意图 | 问物流、问订单状态：只查不写，不会走到退款 | 多轮评测 7 条 × 3 = 21/21 |
+| 每轮重新判断意图 | 中途改主意时保留已查到的订单事实，丢掉之前的退款资格与审批 | 同上 |
+| 评测可重复、可对比 | 任务级评测支持重复多次并输出报告；门禁逐条对比基线 | 任务级 40 条 × 3 = 120/120 |
+| 换模型 | 现用 `qwen3.8-max`，关闭思考，每次调用约 2 秒 | 意图判断 296 句 × 3 = 865/888（97.4%） |
+
+**下一步（按顺序）**
+
+1. 等用户决定：要不要加“查退款 / 退货进度”这个只读意图（建议加；Java 查售后状态的接口已存在）。
+2. 上下文压缩（T158）与开 / 关压缩的对比（T159）。压缩纪律已拍板：机密禁止进摘要；与决策无关的冗长内容可直接裁剪；已验证的结构化事实不得经模型改写，只能按字段原样带过去。
+3. 较小的遗留：`agent.llm_calls` 缺步骤序号（T164）；是否接 Inspect AI（T163）；任务级评测里查询类用例还少（T162）。
+
+**怎么把环境跑起来**
+
+```powershell
+docker compose -f infra/docker-compose.yml up -d            # PostgreSQL 5432、Redis
+cd commerce-backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,eval"   # Java 8080
+cd agent-service; $env:AGENT_RUNS_PER_MINUTE='600'; uv run uvicorn app.main:app --host 127.0.0.1 --port 8700
+```
+
+**怎么跑评测**（`$py = 'agent-service\.venv\Scripts\python.exe'`，在仓库根目录执行）
+
+```powershell
+& $py eval/runner.py --dataset eval/datasets/dev/task_level.yaml --repeat 3 --out eval/reports/now.json
+& $py eval/tools/gate.py --baseline eval/baselines/task-level.json --current eval/reports/now.json
+& $py eval/runner.py --dataset eval/datasets/dev/task_level_multiturn.yaml --repeat 3
+& $py eval/stability/understanding.py --dataset eval/datasets/dev/infra_understanding_real.yaml --repeat 3 --workers 4
+```
+
+意图判断共 7 个数据集（`eval/datasets/dev/infra_understanding*.yaml`），要逐个跑再相加。改了 Agent 代码或提示词后，任务级评测前必须重启 8700 上的 Agent，否则测的是旧代码。
+
+**容易踩的坑**
+
+- 模型配置在 `agent-service/.env`（不进 git）。共 7 个键，`MODEL_ENABLE_THINKING=false` 必须在；去掉它每次调用会变成约 7 秒。任何输出里都不要打印 `MODEL_API_KEY` 的值。
+- 换模型或改提示词后，旧的评测数字不再可比，要重跑。
+- 评测时 Agent 要带 `AGENT_RUNS_PER_MINUTE=600` 启动，否则会被每分钟限流挡住。
+- 8701 上的 Docker 容器 `commerceagent-agent` 不要动。
+- `eval/world_lock.py` 显示有改动只是换行符差异，不要提交；`.tmp-ui-shots/`、`简历/`、`面试准备/` 等未跟踪目录也不要提交。
+- 不要用 PowerShell 字符串直接发带中文的请求，会变成 `?`；写成文件再用脚本发。
+- git 代理配置是 7892，实际代理端口是 7897，所以现在推不上去；是否改配置待用户决定。合入 `main` 需要用户明确确认。
+
+**和用户沟通的方式**：用简体中文；不要拿任务编号开头，直接说接下来做什么、怎么做、做完的结果、需要用户知道什么。
+
 ## 当前状态
 
 - **当前 Phase（2026-11-30 起）**：Agent Infra — Eval / Context / Metering。UI 产品化停止推进；权威规格入口改为 `specs/003-agent-eval-context/`（**不是**归档分支 `feat/ui-experience-layer` 上的 UX `specs/003`）。
