@@ -221,7 +221,15 @@ class RunEvent(BaseModel):
     timestamp: datetime
 
 
-def _view(record: RunRecord) -> AgentRunView:
+def _view_of(store: RunStore, record: RunRecord) -> AgentRunView:
+    """The run view, with the stop reason looked up only where a sentence depends on it."""
+    stop_reason = (
+        store.terminal_reason_code(record.run_id) if record.status is RunStatus.SAFE_STOP else None
+    )
+    return _view(record, stop_reason=stop_reason)
+
+
+def _view(record: RunRecord, *, stop_reason: str | None = None) -> AgentRunView:
     state = record.to_state()
     return AgentRunView(
         run_id=str(record.run_id),
@@ -232,7 +240,7 @@ def _view(record: RunRecord) -> AgentRunView:
         next_action=record.next_action,
         step_count=record.step_count,
         final_action=record.final_action,
-        final_message=_final_message(record.status, state),
+        final_message=_final_message(record.status, state, stop_reason),
         approval_request_id=_approval_request_id(state),
         verification_status=state.verification.status if state is not None else None,
         clarification=_clarification_for(record.status, state),
@@ -305,7 +313,9 @@ def _verified_refund_request_id(state: AgentState | None) -> str | None:
     return state.verification.resource_id
 
 
-def _final_message(status: RunStatus, state: AgentState | None) -> str | None:
+def _final_message(
+    status: RunStatus, state: AgentState | None, stop_reason: str | None = None
+) -> str | None:
     """What happened, said only in terms the run can support.
 
     Every branch is derived from a terminal status or a verification outcome. No branch repeats a
@@ -322,13 +332,25 @@ def _final_message(status: RunStatus, state: AgentState | None) -> str | None:
     if status is RunStatus.ESCALATED:
         return "已转人工处理。"
     if status is RunStatus.SAFE_STOP:
-        return _safe_stop_message(state)
+        return _safe_stop_message(state, stop_reason)
     if status is RunStatus.FAILED:
         return "执行失败，未完成。"
     return _completed_message(state)
 
 
-def _safe_stop_message(state: AgentState | None) -> str:
+#: Stop reasons the customer can act on, and what to tell them. Only consulted for a run that never
+#: reached a write, so each sentence may also say that nothing was submitted.
+#:
+#: ``ORDER_UNRESOLVED`` has one sentence for every cause on purpose. Java answers 404 both for an
+#: order that does not exist and for one that belongs to someone else; wording the two differently
+#: here would turn this message into a way to test which order numbers are real.
+_ACTIONABLE_STOP_MESSAGES: dict[str, str] = {
+    "ORDER_UNRESOLVED": ("没有找到可以处理的订单，请核对订单号后重新发起。本次未发起退款或退货。"),
+    "MODEL_UNAVAILABLE": "服务暂时不可用，请稍后重试。本次未发起退款或退货。",
+}
+
+
+def _safe_stop_message(state: AgentState | None, stop_reason: str | None = None) -> str:
     """What a stopped run may say about money -- which depends entirely on where it stopped.
 
     Two different facts share this status, and they must never share a sentence. A *refusal* (no
@@ -349,6 +371,9 @@ def _safe_stop_message(state: AgentState | None) -> str:
     if unconfirmable:
         return "处理已停止，但当前无法确认退款请求最终是否已提交。请勿重复发起，需要进一步核对。"
     if state.write_intent is None and state.write.status is WriteStatus.NOT_ATTEMPTED:
+        actionable = _ACTIONABLE_STOP_MESSAGES.get(stop_reason or "")
+        if actionable is not None:
+            return actionable
         return "处理已在安全边界内停止，未发起退款写入。"
     return "处理已停止；最终是否产生资金动作尚需核对。"
 
@@ -452,7 +477,7 @@ async def create_run(
         current_node="created",
         next_action=_UNDERSTAND,
     )
-    return _view(await driver.run(request, call, RunSession(store, record), settings))
+    return _view_of(store, await driver.run(request, call, RunSession(store, record), settings))
 
 
 @router.get("/{run_id}")
@@ -462,7 +487,7 @@ async def get_run(run_id: str, call: AuthenticatedDep, store: StoreDep) -> Agent
     Owner-scoped at the SQL level, so another principal's run is never read into this process.
     """
     record = _owned_run(store, run_id, call)
-    return _view(record)
+    return _view_of(store, record)
 
 
 def _timeline(store: StoreDep, record: RunRecord) -> list[RunEvent]:
@@ -570,7 +595,7 @@ async def submit_input(
         current_node=Node.UNDERSTAND.value,
         next_action=_UNDERSTAND,
     )
-    return _view(await driver.run(request, call, session, settings))
+    return _view_of(store, await driver.run(request, call, session, settings))
 
 
 @router.post("/{run_id}/resume")
@@ -607,7 +632,7 @@ async def resume_run(
         current_node=record.current_node or Node.WAITING_USER.value,
         next_action=_UNDERSTAND,
     )
-    return _view(await driver.run(request, call, RunSession(store, resumed), settings))
+    return _view_of(store, await driver.run(request, call, RunSession(store, resumed), settings))
 
 
 async def _verify_waiting_approval(

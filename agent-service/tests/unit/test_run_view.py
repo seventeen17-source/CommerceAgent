@@ -27,6 +27,7 @@ from app.api.runs import (
     _timeline,
     _verified_refund_request_id,
     _view,
+    _view_of,
 )
 from app.trace.checkpoint import RunRecord, ToolTraceRecord
 
@@ -209,6 +210,62 @@ def test_a_refusal_may_say_no_refund_was_started() -> None:
     assert message is not None
     assert "未发起退款写入" in message
     assert "无法确认" not in message
+
+
+def test_an_unresolved_order_tells_the_customer_what_to_check() -> None:
+    """'Stopped inside the safety boundary' gives the customer nothing to do; this does."""
+    message = _final_message(RunStatus.SAFE_STOP, make_state(), "ORDER_UNRESOLVED")
+
+    assert message is not None
+    assert "核对订单号" in message
+    assert "未发起退款或退货" in message
+    # One sentence for "does not exist" and "is not yours": neither word may appear, or the
+    # message becomes a way to test which order numbers are real.
+    for leak in ("不存在", "不属于", "无权", "他人", "别人"):
+        assert leak not in message
+
+
+def test_an_unanswering_model_is_reported_as_temporary() -> None:
+    message = _final_message(RunStatus.SAFE_STOP, make_state(), "MODEL_UNAVAILABLE")
+
+    assert message is not None
+    assert "稍后重试" in message
+
+
+def test_an_unrecognised_stop_reason_keeps_the_generic_sentence() -> None:
+    message = _final_message(RunStatus.SAFE_STOP, make_state(), "ELIGIBILITY_UNAVAILABLE")
+
+    assert message is not None
+    assert "未发起退款写入" in message
+
+
+def test_an_uncertain_write_outranks_an_actionable_reason() -> None:
+    """If money may have moved, 'nothing was submitted' is not ours to say - whatever the reason."""
+    stopped = make_state(write={"status": WriteStatus.UNKNOWN})
+
+    message = _final_message(RunStatus.SAFE_STOP, stopped, "ORDER_UNRESOLVED")
+
+    assert message is not None
+    assert "无法确认" in message
+    assert "未发起退款或退货" not in message
+
+
+def test_the_stop_reason_is_read_only_for_a_stopped_run() -> None:
+    class ReasonStore:
+        def __init__(self) -> None:
+            self.asked = 0
+
+        def terminal_reason_code(self, run_id: object) -> str | None:
+            self.asked += 1
+            return "ORDER_UNRESOLVED"
+
+    store = ReasonStore()
+    completed = _view_of(store, make_record(verified()))  # type: ignore[arg-type]
+    stopped = _view_of(store, make_record(make_state(), status=RunStatus.SAFE_STOP))  # type: ignore[arg-type]
+
+    assert store.asked == 1
+    assert "核对订单号" not in str(completed.final_message)
+    assert "核对订单号" in str(stopped.final_message)
 
 
 def test_an_unconfirmable_write_must_not_claim_nothing_happened() -> None:

@@ -317,6 +317,9 @@ class RunStore:
     def list_checkpoints(self, run_id: UUID) -> list[CheckpointRecord]:
         raise NotImplementedError
 
+    def terminal_reason_code(self, run_id: UUID) -> str | None:
+        raise NotImplementedError
+
     def operations_metrics(self, *, started_at: datetime, before: datetime) -> OperationsRunMetrics:
         raise NotImplementedError
 
@@ -512,6 +515,30 @@ class PostgresRunStore(RunStore):
             )
             for row in rows
         ]
+
+    def terminal_reason_code(self, run_id: UUID) -> str | None:
+        """Why the run is in its current status, from the checkpoint that put it there.
+
+        Scoped to the checkpoint whose status is the run's own: an earlier lifecycle's reason must
+        not be reported for a run that has since moved on. Reads one column, not the payloads.
+        """
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.reason_code
+                FROM agent.agent_checkpoints c
+                JOIN agent.agent_runs r ON r.run_id = c.run_id
+                WHERE c.run_id = %s AND c.status = r.status
+                ORDER BY c.version DESC
+                LIMIT 1
+                """,
+                (run_id,),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            return None
+        reason = row["reason_code"]
+        return reason if isinstance(reason, str) else None
 
     def list_checkpoints(self, run_id: UUID) -> list[CheckpointRecord]:
         with self._connect() as connection, connection.cursor() as cursor:

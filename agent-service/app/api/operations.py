@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 
 from app.agent.state import PrincipalRole
-from app.api.runs import AgentRunView, RunEvent, _http_error_for, _parse_run_id, _timeline, _view
+from app.api.runs import AgentRunView, RunEvent, _http_error_for, _parse_run_id, _timeline, _view_of
 from app.security.dependencies import AuthenticatedCall, authenticate, get_run_store
 from app.trace.errors import RunNotFoundError
 
@@ -78,7 +78,7 @@ def _any_run(store: RunStore, raw_run_id: str) -> RunRecord:
 async def get_run(run_id: str, call: AuthenticatedDep, store: StoreDep) -> AgentRunView:
     """Read-only operator view of one run, with the same projection the owner sees."""
     _require_operator(call)
-    return _view(_any_run(store, run_id))
+    return _view_of(store, _any_run(store, run_id))
 
 
 @router.get("/runs/{run_id}/trace")
