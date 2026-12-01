@@ -73,15 +73,25 @@ class _UnderstandingReply(BaseModel):
 _SYSTEM_PROMPT = """You classify one commerce after-sales request.
 
 Return exactly one JSON object with these fields:
-- asksForAction: boolean -- the user asks us to perform a refund or return on their order now.
-- asksFeasibility: boolean -- the user asks whether their own order can be refunded or returned.
+- asksForAction: boolean -- the user asks us to start a refund, or a return of goods for a refund,
+  on their order now. False for every other thing they may want done: cancelling an order,
+  exchanging an item, changing the address or the recipient, an invoice, compensation, a
+  price-difference or shipping-fee payment, keeping a promise. False when they chase or complain
+  about a refund or return that was already requested or was refused. Still true when the message
+  itself demands the refund in so many words, even next to one of those, or as a fallback ("if you
+  cannot do that, refund me").
+- asksFeasibility: boolean -- the user asks whether an order they placed can be refunded or
+  returned. False when the question is about anything other than a refund or return (exchange,
+  merging, invoice, address, colour), and false for a general question about what the shop or the
+  rules allow that is not about a purchase of theirs.
 - asksProcedure: boolean -- the user asks how a refund or return works, or what the policy is.
 - reportsProblem: boolean -- the user states a problem, complains, chases an earlier request, or
   claims compensation.
-- asksLogisticsStatus: boolean -- the user asks where their parcel is, when it will ship, or when
-  it will arrive. False when they ask us to change the delivery (ship faster, pick a time or a
-  courier, change the address).
-- asksOrderStatus: boolean -- the user asks what state their order is in.
+- asksLogisticsStatus: boolean -- the user asks where their parcel is, whether it has shipped, when
+  it will ship, or when it will arrive. False when they ask us to change the delivery (ship faster,
+  pick a time or a courier, change the address).
+- asksOrderStatus: boolean -- the user asks what state their order is in. False when they ask how
+  far a refund or return has got.
 - withdrawsEarlierRequest: boolean -- the latest message cancels or takes back something the user
   asked for in an earlier message. Always false when there is only one message.
 - mentionsLogisticsProblem: boolean
