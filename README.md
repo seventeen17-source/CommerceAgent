@@ -2,9 +2,13 @@
 
 企业电商售后执行与异常处置 Agent。
 
-> 当前状态：**Phase 3 — US1 MVP**。**T019–T031 已完成并验收**；当前是 **T032（LangGraph 装配）进行中、未验收** —— 节点与路由已实现 7/10，终态节点、持久化接缝与生产接线尚未完成。
+> **当前进度**：`main` 已并入 **US5 —— 无法自动处理时安全转人工**（阶段 Gate `653058a`，2026-10-11）。US1 物流异常退款、US2 已签收退货、US3 澄清、US4 人工审批、US5 安全转人工都已经在这条分支上。
 >
-> 仓库中的性能、安全、时延、成本和成功率等指标，在没有实际 Eval 运行产物之前都只视为目标，不视为已达成结果。
+> 最近一次完整门禁（2026-10-11，本机实测）：Python `ruff check` / `ruff format --check` / `mypy` 全过，`pytest` **597 passed, 7 skipped**；Java `mvnw.cmd verify` **BUILD SUCCESS**（Spotless + Palantir、SpotBugs、JaCoCo 全过）。
+>
+> 评测 / 上下文 / 计量这一阶段的后续工作在 `dev` 线上、尚未合入 `main`；做到哪一步、哪些还没验收，只以 [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md) 为准。
+>
+> 仓库里的通过率、时延、成本等数字，没有对应评测产物时都只是目标，不是已达成结果；换模型或改提示词后旧数字即失效——那是另一次实验。
 
 ## 项目要解决什么问题
 
@@ -36,105 +40,107 @@ Verified Result + Structured Trace
 - **政策检索不等于业务授权**：非结构化政策只能用于解释和引用，不能覆盖结构化业务规则。
 - **Trace 不保存隐藏思维链**：只记录状态迁移、Tool、参数摘要、结果、错误、重试、审批和写后验证。
 
-## 当前实现进度
+## 现在这套系统能做什么
 
-项目已经完成 Setup + Foundation，并进入 **Phase 3 — US1 物流异常退款闭环**。当前已完成的主链能力包括：
+按能力说，不按任务编号罗列：
 
-- **T018**：FastAPI Agent Run 骨架、认证 / ownership、Checkpoint / Structured Trace 持久化，以及 5173 Flow Playground 基线；
-- **T019–T020**：ownership-scoped 订单 / 物流读取、权威物流停滞计算、deterministic EligibilityDecision；
-- **T021–T022**：受保护退款写入、数据库幂等约束、订单行锁、unknown-write recovery、write-ahead intent；
-- **T023–T025**：订单、物流、Eligibility 的真实 HTTP API 与 5173 live 验证；
-- **T026**：`commerce.refund_requests` migration + Entity / Repository 已随 T021 交付；
-- **T027**：RefundService 的 ownership / current-state / eligibility / amount 写前重校验、幂等、行锁、审计和状态读面已落地；真正的 approval binding 留到 US4/T049；
-- **T028**：已暴露 `POST /api/v1/refunds` 与 `GET /api/v1/orders/{orderId}/after-sales`，后者支持可选 `idempotencyKey` 精确过滤，为 unknown-write recovery 提供权威读后验证。HTTP 集成测试 **8/8**，Maven **BUILD SUCCESS**。
-- **T029**：已新增 `app/tools/`，实现六个 US1 typed tools、统一 `ToolEnvelope`、显式 allowlist、risk metadata 与 name→bound implementation 映射；`create_refund_request` 为唯一 high-write Tool，写超时归一为 `WRITE_TIMEOUT_UNKNOWN` 且禁止盲重试。另新增 dev/test-only `/api/v1/agent/dev/tools/execute` 与 `T029 · LIVE TOOL` Flow Playground，用于观察安全只读/判定 Tool 的真实链路（不暴露 high-write Tool）。5173 已实测 `get_order`、`get_logistics`、`check_after_sales_eligibility`、`get_after_sales_status`，并验证 missing key → `refunds=[]`、cross-owner 与 missing order → 同样 `ORDER_NOT_FOUND`。最终 Python `ruff check` / `ruff format --check` / `mypy` 全绿，`pytest` **285 passed, 6 skipped, 6 warnings**；Web `npm.cmd run build` / `npm.cmd run lint` 全绿。
-- **T030**：真实 OpenAI-compatible 模型只做请求理解与受限 evidence capability 建议；`mentionedOrderId` 仅是线索，必须经 Java ownership-confirmed `get_order` 才能成为 `resolved_order_id`；确定性 guard 复核 registry risk、当前状态与重复证据；`stalledHours` / eligibility / 金额始终由 Java 计算。另加 dev/test-only `/api/v1/agent/dev/t030/run` 与 `T030 · LIVE AGENT`。
-- **T031**：Agent 侧写后权威校验与持久化接缝 —— `verify_business_state.py` 按**同一** idempotency key 读 Java 权威状态（读失败 → `UNKNOWN`；权威返回空 → `VERIFIED_FAILURE`；同 key 多条或 id 不符 → `UNKNOWN`，**自己不重试**）；`execute_write.py` 改写为经 T029 typed tools 执行与恢复；`PostgresRunStore.checkpoint_state()` 新增 CAS 全量状态快照；`app/api/dev_t031.py` 提供 dev-only live harness。**收口时修掉 9 个远端提交带进来的 lint/format 债**，四条 Python 门禁全绿（`pytest` **344 passed, 6 skipped**）。
+- **读懂诉求、先取证**：模型只负责理解诉求、建议下一个要查的证据；订单归属、售后资格、金额与状态迁移都由 Java 确定性计算，模型的建议还要过 allowlist 和当前状态复核。
+- **受保护的资金写入**：退款写请求先落 write-ahead intent，再带幂等 key 发出；结果未知时先读权威状态、不盲重试；写后按同一个 key 读回校验，才算成功。
+- **退货路径**：已签收订单不会再被任何规则配置授予直接退款（只能走退货），退货写入与退款写入各走各的授权，互不代办。
+- **澄清而不是硬猜**：订单号歧义或线索不足时停下来追问，并保证追问期间**零业务写入**——评测里就是拿“退款行数为 0”当断言。
+- **人工审批**：金额越界时创建审批请求并停在 `WAITING_APPROVAL`，由人决定，Agent 不代替人签字。
+- **安全转人工与安全停止**：依赖故障、连续多轮没有进展、规则冲突或步数预算耗尽时，建支持工单转人工（`ESCALATED`），或带原因码 `SAFE_STOP` 收尾，而不是把异常变成 HTTP 500。
+- **结构化 Trace**：run 状态迁移、工具调用（含参数摘要、结果、风险等级）落库，事后可复盘“它为什么这么走”。
 
-> **T032 进行中（未验收）**：`app/agent/` 下已新增 `graph.py`（`GraphState` + 显式条件边目标表 + 装配校验 + `compile(checkpointer=None)`）、`routing.py`（路由表 / 预算 / `SafeStopReason` / `HandoffReason` / `TerminalDecision`）、`nodes.py`（**10 / 10 节点**，含终态 `finalize` / `safe_stop` / `waiting_user`）、`runtime.py`（`RunSession` 的三个写 seam + `drive_graph`：版本跟踪、边界写延迟一步、失败收尸）、`wiring.py`（10 节点 + 9 依赖的唯一组装点），`state.py` 增 `advance()` 作为唯一校验变更入口；`runs.py` 的 `/input` 与 `/resume` **现在真的组装图并驱动 run**。**未完成**：5173 live 验收、`/input` 与 `/resume` 的 HTTP happy-path 用例。**三个入口都会驱动 run**：`POST /runs` 是第一次 invocation 的**唯一入口**（契约没有 execute 端点，`/input` 与 `/resume` 又都要求 run 处于 `WAITING_*`），驱动做成可注入的 `RunDriver` 接缝，`check` 在写任何东西之前拒绝——避免留下一个没人能推进的 `RUNNING` run。**真库 E2E 已在真实 PostgreSQL 上跑通**（`tests/integration/` 共 65 passed，含新接缝 6 个用例）。**所以"节点与接线齐备"不等于"live 已验证"**，T032 仍**不得勾选**。设计见 [`specs/002-commerce-after-sales-agent/t032-runtime-design.md`](specs/002-commerce-after-sales-agent/t032-runtime-design.md)。
+## 评测：先定“事后世界该长什么样”
 
-- **T033 已完成**：`AgentRunView` 只报告**权威确认过的事实**——新增 `verificationStatus` / `verifiedRefundRequestId`（**只在 `VERIFIED_SUCCESS` 时非空**）/ `finalMessage`（由终态 + 校验结果确定性推导，不复述模型的话），补齐契约已发布但从未返回的 `finalMessage` / `approvalRequestId`，并把 `version` 与 `checkpointCompactedAt` 补进契约。
+评测不比对模型的话术，只比对**业务世界的最终状态**：退款行数、退货状态、工单、审计、终态原因码，都由判分器直接读数据库和 Java 权威接口得到。
 
-当前下一步：
+数据集在 [`eval/datasets/dev/`](eval/datasets/dev/)，一个 YAML 描述一组场景，每条 case 长这样：
 
-- **T032 剩余两件**：① 5173 live 验收（点页面上的 `T032 · LIVE GRAPH RUN` 步骤）；② `/input` 与 `/resume` 的 HTTP happy-path 用例；
-- 之后按 `tasks.md` 进入 **T033**（Run 序列化只返回已验证事实）与 **T034**（最小 Customer Console）。
+```yaml
+cases:
+  - scenarioId: us1-happy-refund      # 场景：在同一个世界（fixture）里问什么、期望什么
+    caseId: refund-logistics-001      # 世界：FixtureCaseRegistry 认识的那个 fixture，reset 用它
+    user: customer-001
+    request: 我的包裹物流三天没动了，我要退款
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      recoveryReadRequired: false     # 机制断言：需要恢复读的场景必须真的读过
+```
 
-> 说明：Flow Playground 已有 `T028 · LIVE REFUND` 的 create + verify 控件；最近一次手工 5173 尝试命中了未重启的旧 8080 Java 进程，因此这里不把该次尝试写成成功验收证据。
+`scenarioId` 和 `caseId` 是两件事，填反会得到 reset 404——404 的含义是“registry 里没有这个 case”，不是“路由没注册”。
 
-> `pgvector/pgvector` 镜像已作为未来能力基线使用，但 **T005 不启用 `vector` extension，也不创建向量表**；是否启用向量检索由 US6 / T065 决定。
+两个刻意的设计：
 
-## 项目总架构入口
+- **只断言结果会假通过**：一个什么都没做的 run 同样会留下“恰好一行或零行”。所以需要恢复读的 case 要额外断言“恢复读确实发生过”，用机制把结果钉住。
+- **允许“两种都算对”**：叙述 / 投诉类句子没有唯一正确回答时，用 `intentIn` 列出可接受集合，而不是把模型的话术钉死。
 
-如果你想从一张总图理解整个项目，包括 Web、React、TypeScript、Vite、npm、Python、FastAPI、LangGraph、Java、Spring Boot、PostgreSQL、Docker、Eval、T001–T083 的关系和完整请求链路，先看：
+现有数据集：
 
-- [`docs/PROJECT_ARCHITECTURE.md`](docs/PROJECT_ARCHITECTURE.md)：**CommerceAgent 全项目架构与学习地图**
-- [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md)：当前做到哪一阶段、下一步做什么
+| 数据集 | 考什么 |
+|---|---|
+| `us1_logistics_refund.yaml` | 物流异常退款的三条判定线：照办、幂等、拒绝 |
+| `us2_delivered_return.yaml` | 已签收订单只能退货，退款端点不得被调用 |
+| `us3_ambiguous_order.yaml` / `us3_clue_narrowing.yaml` | 订单歧义与线索收窄时的追问，以及零写入 |
+| `us4_approval.yaml` | 越界金额走人工审批 |
+| `us5_failure_recovery.json` | 依赖故障、重复无进展、规则冲突、步数耗尽的安全收尾 |
+| `us5_live_gate.yaml` | 跨服务 live gate：真实 HTTP 边界上的转人工工单与审计 |
 
-## 仓库结构
+跑一次评测（需要 PostgreSQL、Java 后端和 Agent 都在跑）：
+
+```powershell
+docker compose -f infra/docker-compose.yml up -d
+cd commerce-backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,eval"
+cd agent-service; uv run uvicorn app.main:app --host 127.0.0.1 --port 8700
+
+# 另开一个终端，在仓库根目录
+agent-service\.venv\Scripts\python.exe eval/runner.py --dataset eval/datasets/dev/us1_logistics_refund.yaml
+```
+
+需要真实模型的用例会按 `agent-service/.env` 的模型配置发起调用；`.env` 不进 git，仓库里没有任何 API Key。
+
+## 目录结构
 
 ```text
-commerce-backend/   # Java 业务后端
-agent-service/      # Python Agent Service
-web/                # React + TypeScript Web
+commerce-backend/   # Java 业务后端（订单、物流、资格、退款、退货、审批、工单）
+agent-service/      # Python Agent Service（理解、路由、Tool、Run/Trace 持久化）
+web/                # React + TypeScript（Flow Playground：逐步观察主链）
+eval/               # 数据集、判分器与评测用例
 infra/              # PostgreSQL / Docker Compose
 specs/              # Spec / Plan / Research / Tasks / Contracts
+docs/               # 架构地图、学习协议、devlog
 .specify/           # Spec Kit 项目配置
 .agents/skills/     # Spec Kit 初始化生成的项目内 speckit-* 工具
 ```
 
-### `specs/001-agent-career-project`
+## 规格与文档入口
 
-回答：**为什么最终选择 CommerceAgent？**
+- [`PROJECT_PROGRESS.md`](PROJECT_PROGRESS.md)：当前阶段、任务与下一步——**进度只看这一份**
+- [`docs/PROJECT_ARCHITECTURE.md`](docs/PROJECT_ARCHITECTURE.md)：全项目架构与学习地图
+- [`specs/002-commerce-after-sales-agent/spec.md`](specs/002-commerce-after-sales-agent/spec.md)：产品与功能规格
+- [`specs/002-commerce-after-sales-agent/plan.md`](specs/002-commerce-after-sales-agent/plan.md)：实施计划与架构
+- [`specs/002-commerce-after-sales-agent/tasks.md`](specs/002-commerce-after-sales-agent/tasks.md)：任务清单与逐条验收证据
+- [`specs/002-commerce-after-sales-agent/contracts/`](specs/002-commerce-after-sales-agent/contracts/)：API / Tool / Error 契约
+- [`docs/devlog/`](docs/devlog/)：每次开发的决策与踩坑记录
 
-包含招聘市场调研、能力地图、项目候选、Fatal Gate、评分、Red Team 和最终选题依据。
+## 技术栈
 
-### `specs/002-commerce-after-sales-agent`
-
-回答：**CommerceAgent 具体怎么做？**
-
-主要入口：
-
-- [`spec.md`](specs/002-commerce-after-sales-agent/spec.md)：项目 PRO / 功能规格
-- [`plan.md`](specs/002-commerce-after-sales-agent/plan.md)：实施计划与架构
-- [`research.md`](specs/002-commerce-after-sales-agent/research.md)：技术决策
-- [`data-model.md`](specs/002-commerce-after-sales-agent/data-model.md)：数据模型与状态规则
-- [`quickstart.md`](specs/002-commerce-after-sales-agent/quickstart.md)：验收路径与 Agent Value Gate
-- [`contracts/`](specs/002-commerce-after-sales-agent/contracts/)：API / Tool / Error 契约
-- [`tasks.md`](specs/002-commerce-after-sales-agent/tasks.md)：实现任务清单
-
-## 计划技术栈
-
-- Java 21 + Spring Boot 4.1.1
-- Python 3.13 + FastAPI + LangGraph
+- Java 21 + Spring Boot 4.1.1（Spotless / Palantir、SpotBugs、JaCoCo）
+- Python 3.13 + FastAPI + LangGraph（ruff、mypy、pytest）
 - React + TypeScript + Vite
-- PostgreSQL
+- PostgreSQL 18 + Flyway
 - Docker Compose
-- JUnit / Testcontainers / pytest
 
-## 第一实现目标
-
-优先打通 US1 纵向切片：
-
-```text
-用户提出物流异常退款请求
-→ Agent 理解诉求并定位订单
-→ 查询订单与物流
-→ Java 进行 deterministic eligibility
-→ 创建幂等 RefundRequest
-→ 查询并验证最终业务状态
-→ 返回 verified result + structured trace
-```
-
-在这个闭环真实跑通前，不扩展 MCP、Multi-Agent、Kafka、Kubernetes 或装饰性 Dashboard。
-
-## 当前非声明项
+## 当前边界
 
 本项目当前**不声称**：
 
 - 已接入真实淘宝 / 京东 / ERP / 支付系统；
-- 已达到任何生产级成功率、延迟或安全指标；
-- 已完成 60/74 条 Eval；
-- 已完成 RAG、HITL、全部 User Story 或生产部署。
+- 已达到任何生产级成功率、延迟、成本或安全指标；
+- 已完成 RAG（尚未开工）、生产部署或全部 User Story；
+- 官方 Benchmark 成绩：现有数据集是自建业务场景，不是任何公开榜单的复现。
 
-这些内容只有在实际实现并产生可复现证据后，才会更新到 README。
+范围纪律：MCP、Multi-Agent、Kafka、Kubernetes、装饰性 Dashboard 目前都不做，除非规格与 Gate 明确要求。
