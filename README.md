@@ -2,7 +2,7 @@
 
 企业电商售后执行与异常处置 Agent。
 
-> **当前进度**：`main` 已并入 **US5 —— 无法自动处理时安全转人工**（阶段 Gate `653058a`，2026-10-11）。US1 物流异常退款、US2 已签收退货、US3 澄清、US4 人工审批、US5 安全转人工都已经在这条分支上。
+> **当前进度**：US1 物流异常退款、US2 已签收退货、US3 澄清、US4 人工审批、US5 安全转人工都已完成，并合入稳定线 `main`（阶段 Gate `653058a`，2026-10-11）。
 >
 > 最近一次完整门禁（2026-10-11，本机实测）：Python `ruff check` / `ruff format --check` / `mypy` 全过，`pytest` **597 passed, 7 skipped**；Java `mvnw.cmd verify` **BUILD SUCCESS**（Spotless + Palantir、SpotBugs、JaCoCo 全过）。
 >
