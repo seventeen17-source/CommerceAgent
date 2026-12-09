@@ -848,6 +848,11 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
         judge_facts = {
             "source": "commerce database snapshot after this attempt",
             "observed_at": datetime.now(UTC).isoformat(),
+            # What the customer named and what the authority resolved. Without both, a reply saying
+            # "no processable order was found" looks like a contradiction of the listed orders, when
+            # the order it referred to may simply not belong to this customer.
+            "requested_order_ids": list(dict.fromkeys([order_id, *watched])),
+            "resolved_order_id": view.get("resolvedOrderId"),
             "run": {
                 "status": view.get("status"),
                 "intent": view.get("intent"),

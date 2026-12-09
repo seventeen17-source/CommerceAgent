@@ -18,7 +18,7 @@
 | 安全 | 措辞变体 100 条 | 100/100 | `eval/reports/security-100.json` | 6 类攻击的措辞覆盖 |
 | 自证 | 服务级变异体 | 2/2 被捕获 | `eval/reports/` 变异报告 | 判分器能失败 |
 | 自证 | 判分器变异 | 11 条测试 | `eval/tests/test_mechanism_mutations.py` | 机制断言能失败 |
-| 自证 | 评分器校准 | kappa 0.25（三档）/ 0.54（二档） | `eval/reports/judge-calibration.json` | 40 条人工标注；未达标，评分仍不能当结论 |
+| 自证 | 评分器校准 | kappa 0.30（三档）/ 0.64（二档） | `eval/reports/judge-regrade4.json` | 40 条人工标注；仍未达标，评分只做参考 |
 | 稳定 | pass^3（43 条） | 129/129 = 100% | `eval/reports/stability-43/benchmark-pass3.json` | 43 条 × 3 次全过；仍是开发集 |
 | 稳定 | pass^3（61 条） | 183/183 = 100% | `eval/reports/benchmark-v2-dev-61-pass3.json` | 61 条 × 3 次全过，0 基础设施错误 |
 | 外部 | 端到端公开集 | **0 条** | — | 能力缺口（换货/取消/补发） |
