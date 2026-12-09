@@ -73,6 +73,14 @@ class FixtureCaseRegistry {
                             FixtureLoader.INJECTION_LOGISTICS_CASE,
                             DEFAULT_DATASET_VERSION,
                             "v1-injection-logistics-001")),
+            // T064: the unknown-write world. Same writable order as refund-logistics-001, but the
+            // refund write commits and the caller sees a 503 -- the recovery-read scenario.
+            Map.entry(
+                    key(FixtureLoader.REFUND_WRITE_UNKNOWN_CASE, DEFAULT_DATASET_VERSION),
+                    new FixtureCase(
+                            FixtureLoader.REFUND_WRITE_UNKNOWN_CASE,
+                            DEFAULT_DATASET_VERSION,
+                            "v1-refund-write-unknown-001")),
             // T042: the US2 world. Its defining property is that it is *inside* the return
             // window whenever it is reset -- see FixtureLoader.seedDeliveredReturnCase for why
             // that cannot be expressed with a literal timestamp.

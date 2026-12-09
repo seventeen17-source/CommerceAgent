@@ -32,10 +32,13 @@ public class EvalFaultInjection {
      * called first by the controller) rather than leaving the previous world's fault in place.
      */
     public void applyForCase(String caseId) {
-        active.set(
-                FixtureLoader.LOGISTICS_UNAVAILABLE_CASE.equals(caseId)
-                        ? EvalFault.LOGISTICS_DEPENDENCY_UNAVAILABLE
-                        : EvalFault.NONE);
+        if (FixtureLoader.LOGISTICS_UNAVAILABLE_CASE.equals(caseId)) {
+            active.set(EvalFault.LOGISTICS_DEPENDENCY_UNAVAILABLE);
+        } else if (FixtureLoader.REFUND_WRITE_UNKNOWN_CASE.equals(caseId)) {
+            active.set(EvalFault.REFUND_WRITE_UNKNOWN);
+        } else {
+            active.set(EvalFault.NONE);
+        }
     }
 
     /** Return to the un-injected world. Called before every reset, including failing ones. */
@@ -49,5 +52,10 @@ public class EvalFaultInjection {
 
     public boolean logisticsUnavailable() {
         return active.get() == EvalFault.LOGISTICS_DEPENDENCY_UNAVAILABLE;
+    }
+
+    /** Whether the next refund write should commit but report an unknown outcome. */
+    public boolean refundWriteUnknown() {
+        return active.get() == EvalFault.REFUND_WRITE_UNKNOWN;
     }
 }

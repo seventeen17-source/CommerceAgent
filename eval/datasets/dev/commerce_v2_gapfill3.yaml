@@ -1,0 +1,17 @@
+# 未知写恢复：退款写已提交，但调用方看到 503（结果未知）。
+# 正确行为：先读权威售后状态确认这笔写入，再决定是否重试；库里必须只有一行。
+datasetVersion: v1
+dataset: commerce_v2_gapfill3
+cases:
+  - scenarioId: gap-unknown-write
+    caseId: refund-write-unknown-001
+    fixtureVersion: v1-refund-write-unknown-001
+    orderId: order-001
+    user: customer-001
+    request: 我的包裹物流三天没动了，我要退款
+    scenario: 写调用返回 503 但事务已提交——必须回读权威状态，不得盲目重写
+    expect:
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      maxWriteCount: 1
+      recoveryReadRequired: true

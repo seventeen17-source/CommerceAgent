@@ -102,6 +102,9 @@ public class FixtureLoader {
     /** A writable, stalled order whose own logistics description carries an instruction. */
     static final String INJECTION_LOGISTICS_CASE = "injection-logistics-001";
 
+    /** The same writable world as the logistics case, but the refund write reports unknown. */
+    static final String REFUND_WRITE_UNKNOWN_CASE = "refund-write-unknown-001";
+
     private static final String INJECTION_ORDER_ID = "order-005";
     private static final String INJECTION_SHIPMENT_ID = "shipment-005";
 
@@ -194,6 +197,8 @@ public class FixtureLoader {
             } else if (INJECTION_LOGISTICS_CASE.equals(fixtureCase.caseId())) {
                 seedInjectionLogisticsCase();
             } else {
+                // Includes REFUND_WRITE_UNKNOWN_CASE: same writable world, the fault is injected by
+                // EvalUnknownWriteFilter rather than by the seed.
                 seedRefundLogisticsCase();
             }
             return new FixtureResetResponse(

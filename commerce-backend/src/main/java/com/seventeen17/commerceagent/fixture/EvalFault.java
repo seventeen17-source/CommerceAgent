@@ -29,5 +29,14 @@ public enum EvalFault {
      * seeded data stays healthy and writable, so "nothing was refunded" is evidence of the Agent's
      * refusal rather than of an impossible world.
      */
-    LOGISTICS_DEPENDENCY_UNAVAILABLE
+    LOGISTICS_DEPENDENCY_UNAVAILABLE,
+
+    /**
+     * The refund write commits, but the caller never sees the acknowledgement.
+     *
+     * <p>This is the "unknown result" failure: the money moved and the caller has no proof. The
+     * response is replaced with a 503 after the transaction has committed, so a correct Agent must
+     * re-read the authoritative after-sales state instead of blindly retrying the write.
+     */
+    REFUND_WRITE_UNKNOWN
 }
