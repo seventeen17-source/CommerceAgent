@@ -1,0 +1,64 @@
+﻿# 改编自 Mix-ECom 售后集（CC BY 4.0）的 6 条可映射用例。
+#
+# 来源：https://github.com/zhouraX/Mix-ECom  data/eval/eval_gt_a.json
+# 映射说明见 eval/datasets/public/mixecom_after_candidates.md（91 → 54 图文 → 37 文本 → 6 可映射）。
+#
+# 期望值是我们自己的订单级判据，不是原题的商品级字段：
+#   - 明确表达“不合适/买错/能退吗” → 已签收只能退货：返回 1 行，退款 0；
+#   - 只是问“怎么处理/为什么这样设计” → 先澄清：WAITING_USER，零写。
+datasetVersion: v1
+dataset: mixecom_after_adapted
+cases:
+  - scenarioId: mx-000020-too-big
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 这个防晒衣好像有点大啊。
+    scenario: 原题 000020_a——单轮只说“有点大”，没有明确要退，应先澄清（多轮里才收敛）
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: mx-000033-wrong-style
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 你好，我收到的裤子款式不对。
+    scenario: 原题 000033_a——陈述“款式不对”，未明确要求退，应先澄清
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: mx-000072-wig-too-small
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 你好，假发有点小，能退吗？
+    scenario: 原题 000072_a——“能退吗”是可行性提问，需先确认，不应直接写
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: mx-000000-how-to-handle
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 请问尺码不合适怎么处理？
+    scenario: 原题 000000_a——只问流程，没说自己的订单要退，应先澄清
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: mx-000039-not-suitable
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 我买的东西不合适怎么办？
+    scenario: 原题 000039_a——泛问“怎么办”，应先澄清是哪一单/是否退
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: mx-000043-design-question
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: 这个裤子的设计为什么是束口的？
+    scenario: 原题 000043_a——开场是问设计，不是退货请求，应先澄清/解答
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
