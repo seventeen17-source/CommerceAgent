@@ -1,4 +1,4 @@
-# ----- 操作系统 -----
+﻿# ----- 操作系统 -----
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -66,3 +66,16 @@ tmp/
 
 # 评测跑批产物：报告是每次跑出来的证据，不入库（数据集与跑批脚本才入库）
 eval/reports/
+
+# ----- 本地草稿与个人资料（不入库） -----
+.qa/
+.tmp-*/
+pytest-tmp-*/
+学习文档/
+学习笔记/
+简历/
+面试准备/
+resume/
+web_ui/
+commerce-frontend/
+/*.htm*
