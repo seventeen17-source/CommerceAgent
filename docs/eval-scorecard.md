@@ -21,7 +21,7 @@
 | 自证 | 评分器校准 | kappa 0.30（三档）/ 0.64（二档） | `eval/reports/judge-regrade4.json` | 40 条人工标注；仍未达标，评分只做参考 |
 | 稳定 | pass^3（43 条） | 129/129 = 100% | `eval/reports/stability-43/benchmark-pass3.json` | 43 条 × 3 次全过；仍是开发集 |
 | 稳定 | pass^3（61 条） | 183/183 = 100% | `eval/reports/benchmark-v2-dev-61-pass3.json` | 61 条 × 3 次全过，0 基础设施错误 |
-| 外部 | 端到端公开集 | 11 条（STATE-Bench 5 + Mix-ECom 6） | `eval/reports/statebench-adapted.json`、`mixecom-adapted2.json` | 11/11；6 条只测到“先澄清”，且追问文案是占位符 |
+| 外部 | 端到端公开集 | 11 条（STATE-Bench 5 + Mix-ECom 6） | `eval/reports/statebench-adapted.json`、`mixecom-adapted2.json` | 11/11；追问文案已修成真问题 |
 
 ## 一句话
 

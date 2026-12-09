@@ -317,6 +317,29 @@ def _verified_refund_request_id(state: AgentState | None) -> str | None:
     return state.verification.resource_id
 
 
+def _clarification_message(state: AgentState | None) -> str:
+    """The question to put in front of the customer, derived only from what the state knows.
+
+    A fixed "waiting for more information" line told the customer nothing to do next: the run was
+    waiting for an answer the reply never asked for. The kind of wait is already decided by the
+    runtime, so the text follows it instead of being a placeholder.
+    """
+    clarification = clarification_for(
+        waiting_for_user=state is not None,
+        intent=None if state is None else state.intent,
+        clue_matched_nothing=False if state is None else state.clue_matched_nothing,
+        candidate_order_ids=() if state is None else state.candidate_order_ids,
+    )
+    if clarification is None:
+        return "请问您能再补充一些信息吗？比如订单号或商品名。"
+    if clarification.kind == "INTENT_UNKNOWN":
+        return "请问您想办理退款、退货，还是查询订单或物流状态？"
+    if clarification.kind == "ORDER_AMBIGUOUS":
+        candidates = "、".join(clarification.candidate_order_ids)
+        return f"您指的是哪一笔订单？我这边有 {candidates}，请提供订单号或商品名。"
+    return "没有找到与您描述匹配的订单，请提供订单号或商品名。"
+
+
 def _final_message(
     status: RunStatus, state: AgentState | None, stop_reason: str | None = None
 ) -> str | None:
@@ -330,7 +353,7 @@ def _final_message(
     if status is RunStatus.RUNNING:
         return None
     if status is RunStatus.WAITING_USER:
-        return "等待用户补充信息后继续。"
+        return _clarification_message(state)
     if status is RunStatus.WAITING_APPROVAL:
         return "等待权威审批后继续。"
     if status is RunStatus.ESCALATED:

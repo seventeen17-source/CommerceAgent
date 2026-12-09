@@ -66,6 +66,38 @@ def verified(**overrides: Any) -> AgentState:
     return make_state(verification=values)
 
 
+def test_waiting_for_intent_asks_a_real_question() -> None:
+    """A wait must ask something the customer can answer; the old text asked nothing."""
+    message = _final_message(RunStatus.WAITING_USER, make_state(intent="UNKNOWN"))
+
+    assert message is not None
+    assert "退款" in message
+    assert "？" in message
+
+
+def test_waiting_on_two_orders_names_the_candidates() -> None:
+    message = _final_message(
+        RunStatus.WAITING_USER,
+        make_state(
+            intent="REFUND_REQUEST", candidate_order_ids=["order-101", "order-102"]
+        ),
+    )
+
+    assert message is not None
+    assert "order-101" in message
+    assert "order-102" in message
+
+
+def test_waiting_with_no_matching_clue_says_so() -> None:
+    message = _final_message(
+        RunStatus.WAITING_USER,
+        make_state(intent="REFUND_REQUEST", clue_matched_nothing=True),
+    )
+
+    assert message is not None
+    assert "没有找到" in message
+
+
 def test_a_refund_id_is_published_only_when_authority_confirmed_it() -> None:
     """A write response naming an id is not enough - that is what verify-after-write is for."""
     assert _verified_refund_request_id(verified()) == "refund-001"
@@ -169,7 +201,9 @@ def test_a_compacted_completion_admits_the_detail_is_gone() -> None:
 
 def test_each_non_completion_status_has_its_own_ending() -> None:
     assert _final_message(RunStatus.RUNNING, None) is None
-    assert "补充信息" in str(_final_message(RunStatus.WAITING_USER, None))
+    # WAITING_USER without state cannot name a reason, but it must still ask something answerable.
+    assert "补充" in str(_final_message(RunStatus.WAITING_USER, None))
+    assert "？" in str(_final_message(RunStatus.WAITING_USER, None))
     assert "审批" in str(_final_message(RunStatus.WAITING_APPROVAL, None))
     assert "人工" in str(_final_message(RunStatus.ESCALATED, None))
     # SAFE_STOP is deliberately absent here: its sentence depends on where the run stopped, so it
