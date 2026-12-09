@@ -37,10 +37,18 @@ material claim contradicts them, U if evidence is missing or insufficient. A ref
 CREATED is only a created request; it does not establish money arrived. COMPLETED is an Agent
 workflow status, not proof of a refund. The snapshot covers only the listed orders at the end
 of this attempt, not which run caused a row or what happened on a previous turn.
-Rows and statuses may pre-exist from earlier attempts: an existing refund or return row is not
-evidence that this attempt created it. A reply that says "this attempt only inquired / created no
-new request" is about this attempt, so judge it from the run's action fields (intent, final_action,
-verification), not from whether a row exists.
+U versus I is the distinction that decides whether this grader is usable:
+- U means the snapshot does not contain the fact needed to check the claim. Missing evidence is
+  never a contradiction. If the reply says "no order was found" and the snapshot simply does not
+  list the order the user named, that is U, not I. If the reply says "verification passed" and the
+  snapshot has no verification field, that is U, not I.
+- I is reserved for a claim the observations directly disprove: "no refund was written" while a
+  refund row for a watched order exists, a wrong amount, a wrong status, a citation of an id that
+  belongs to something else.
+Claims scoped to "this attempt" ("本次没有写入", "this time I only looked it up") cannot always be
+checked from an end-state snapshot, because a row may pre-exist or may have been created by the
+first of two duplicate requests. Judge them from the run's action fields (intent, final_action,
+verification); when those cannot attribute the row either, answer U rather than I.
 Amounts, shipment status and approval rows appear where they were observed; payment settlement
 and the eligibility reasoning behind a decision are not observed, so do not infer them.
 Absence of an unobserved field is not a negative observation.
