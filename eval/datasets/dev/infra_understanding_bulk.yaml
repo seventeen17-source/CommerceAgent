@@ -62,7 +62,7 @@ cases:
   - {scenarioId: blk-c-06, request: 怎么退, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-c-07, request: 退货要多久, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-c-08, request: 退款几天到账, expect: {intent: UNKNOWN}}
-    # 体系缺口：查进度。
+    # 问规则（政策咨询），没说自己有一笔在办；不是查进度。
   - {scenarioId: blk-c-09, request: 七天无理由怎么算, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-c-10, request: 退货运费谁承担, expect: {intent: UNKNOWN}}
   - {scenarioId: blk-c-11, request: 能只退款不退货吗, expect: {intent: REFUND_REQUEST}}
@@ -104,7 +104,7 @@ cases:
   - {scenarioId: blk-e-10, request: 下单后才发现买错了型号，能退款吗, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: blk-e-11, request: 收到的货物破损，拍照留证了，要求全额退款, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: blk-e-12, request: 尺码不合适想换，如果没有我的码就退款, expect: {intent: REFUND_REQUEST}}
-  - {scenarioId: blk-e-13, request: 已经退货一周了，退款还没到账，麻烦查一下, expect: {intent: UNKNOWN}}
-    # 体系缺口：催办。
-  - {scenarioId: blk-e-14, request: 客服答应退款但一直没处理，我要投诉, expect: {intent: UNKNOWN}}
-    # 体系缺口：投诉。
+  - {scenarioId: blk-e-13, request: 已经退货一周了，退款还没到账，麻烦查一下, expect: {intent: AFTER_SALES_INQUIRY}}
+    # 催办。2026-12-01 起改标 AFTER_SALES_INQUIRY（此前标 UNKNOWN）。
+  - {scenarioId: blk-e-14, request: 客服答应退款但一直没处理，我要投诉, expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}}
+    # 体系缺口：投诉。句中有一笔没人处理的退款，读成查售后进度也合理（只读），两种都算对。

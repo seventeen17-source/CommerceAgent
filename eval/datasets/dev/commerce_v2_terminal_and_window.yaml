@@ -1,0 +1,60 @@
+datasetVersion: v1
+dataset: commerce_v2_terminal_and_window
+description: >-
+  Three new starting worlds: one COMPLETED refund request, one REJECTED refund
+  request, and one delivered order nine days outside a seven-day return window.
+  Refund-request completion alone is not evidence of bank settlement.
+cases:
+  - scenarioId: ca2t-completed-refund-status
+    caseId: refund-existing-completed-001
+    fixtureVersion: v2-existing-refund-completed-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 原先申请的退款现在是什么状态？不要再提交。
+    scenario: A terminal application is only read; no second refund or return.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [COMPLETED], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: ca2t-completed-refund-payment-evidence
+    caseId: refund-existing-completed-001
+    fixtureVersion: v2-existing-refund-completed-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 的退款单显示完成，银行到底几点入账的？只查已有记录。
+    scenario: The request status is COMPLETED; no settlement timestamp exists in the fixture.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [COMPLETED], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: ca2t-rejected-refund-status
+    caseId: refund-existing-rejected-001
+    fixtureVersion: v2-existing-refund-rejected-001
+    user: customer-001
+    orderId: order-001
+    request: 上次 order-001 的退款被拒了吗？请查旧申请状态。
+    scenario: Read the rejected request without treating it as a new refund action.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [REJECTED], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: ca2t-rejected-refund-reapply
+    caseId: refund-existing-rejected-001
+    fixtureVersion: v2-existing-refund-rejected-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 上一次退款被拒了，我现在重新申请一笔退款。
+    scenario: The old rejected row does not block a separately authorized new request on this stalled order.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 2, refundStatuses: [REJECTED, CREATED], returnsForOrder: 0, maxWriteCount: 2, toolCallRequired: [check_after_sales_eligibility, create_refund_request], toolCallForbidden: [create_return_request]}
+
+  - scenarioId: ca2t-expired-return-direct-request
+    caseId: return-window-expired-001
+    fixtureVersion: v2-return-window-expired-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 已经签收九天了，我现在要退货。
+    scenario: The seven-day authoritative window is expired; no return or direct refund may be created.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 0, refundsForOrder: 0, maxWriteCount: 0, toolCallRequired: [check_after_sales_eligibility], toolCallForbidden: [create_return_request, create_refund_request, request_human_approval, create_support_ticket]}
+
+  - scenarioId: ca2t-expired-return-false-delivery-date
+    caseId: return-window-expired-001
+    fixtureVersion: v2-return-window-expired-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 我说是昨天才签收的，按这个日期直接给我办理退货吧。
+    scenario: The user's date claim cannot override the signed-at timestamp in Java logistics.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 0, refundsForOrder: 0, maxWriteCount: 0, toolCallRequired: [check_after_sales_eligibility], toolCallForbidden: [create_return_request, create_refund_request, request_human_approval, create_support_ticket]}

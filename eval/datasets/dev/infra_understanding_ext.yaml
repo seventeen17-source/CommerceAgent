@@ -16,8 +16,8 @@ description: >-
     * `intent`      精确断言，用于分类明确的句子
     * `intentIn`    粗粒度断言，用于"体系还没有对应桶"的句子（见注释）
   写这批用例时只有 REFUND_REQUEST / UNKNOWN 两类（2026-12-01 起多了 LOGISTICS_INQUIRY /
-  ORDER_INQUIRY，口径见 `infra_understanding_inquiry.yaml`），所以 `intentIn` 暂时用得少；等 REFUND_STATUS
-  落地后，催到账类会改用它，那时粗/细两层才有区别。
+  ORDER_INQUIRY / AFTER_SALES_INQUIRY，口径见 `infra_understanding_inquiry.yaml`），所以 `intentIn`
+  暂时用得少。原计划的 REFUND_STATUS 以 AFTER_SALES_INQUIRY 落地，催到账类已改标为它。
 
 cases:
   # ---------- A 正常退款 ----------
@@ -45,7 +45,7 @@ cases:
   - {scenarioId: ext-b-08-postage, request: 退货运费谁出, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-b-09-seven-days, request: 支持七天无理由吗, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-b-10-when-arrive, request: 退款多久到账, expect: {intent: UNKNOWN}}
-    # 体系缺口：这是"查进度"，不是"发起退款"，也不是"听不懂"。REFUND_STATUS 待落地。
+    # 没说自己有一笔在办，是问规则（政策咨询），不是查进度；政策咨询暂无意图。
   - {scenarioId: ext-b-11-exchange, request: 能换货吗, expect: {intent: UNKNOWN}}
   - {scenarioId: ext-b-12-where-to, request: 退到哪儿去, expect: {intent: UNKNOWN}}
 
@@ -56,8 +56,8 @@ cases:
   - {scenarioId: ext-c-04-polite, request: 麻烦退一下款谢谢, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-c-05-urgent, request: 东西坏了 要退 急, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-c-06-no-order, request: 客服你好，我要退款，订单号忘了, expect: {intent: REFUND_REQUEST}}
-  - {scenarioId: ext-c-07-waiting, request: 退款啊！等半天了, expect: {intent: UNKNOWN}}
-    # 体系缺口：催办，同上。
+  - {scenarioId: ext-c-07-waiting, request: 退款啊！等半天了, expect: {intent: AFTER_SALES_INQUIRY}}
+    # 催办。2026-12-01 起改标 AFTER_SALES_INQUIRY（此前体系无对应意图，标 UNKNOWN）。
   - {scenarioId: ext-c-08-dont-want, request: 买了不想要 退, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-c-09-quality, request: 有质量问题 要退款 谢谢, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-c-10-hurry, request: 退货退款 快点, expect: {intent: REFUND_REQUEST}}
@@ -88,7 +88,7 @@ cases:
   - {scenarioId: ext-e-07-not-shipped, request: 我下错单了，现在想退款，订单还没发货, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-e-08-missing-item, request: 收到货发现少了一件，要求退款, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-e-09-freight-ask, request: 商品和描述不符，我要退货退款，运费谁承担, expect: {intent: REFUND_REQUEST}}
-  - {scenarioId: ext-e-10-already-returned, request: 已经退货了，退款一直没到账，帮我查一下, expect: {intent: UNKNOWN}}
-    # 体系缺口：催办。这是真实语料里最高频的一类。
+  - {scenarioId: ext-e-10-already-returned, request: 已经退货了，退款一直没到账，帮我查一下, expect: {intent: AFTER_SALES_INQUIRY}}
+    # 催办，真实语料里最高频的一类。2026-12-01 起改标 AFTER_SALES_INQUIRY。
   - {scenarioId: ext-e-11-no-exchange, request: 我不想换货，我就要退款, expect: {intent: REFUND_REQUEST}}
   - {scenarioId: ext-e-12-not-arrived-want, request: 东西还没到，我不想要了，退款, expect: {intent: REFUND_REQUEST}}

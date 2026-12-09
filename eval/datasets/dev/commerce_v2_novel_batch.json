@@ -1,0 +1,126 @@
+{
+  "datasetVersion": "v1",
+  "dataset": "commerce_v2_novel_batch",
+  "description": "New CommerceAgent development cases using two new authoritative fixture states. This is not part of the frozen 55-case core or an independent holdout. Reset the shared eval world before each case.",
+  "cases": [
+    {
+      "scenarioId": "ca2-moving-parcel-refund-denied",
+      "caseId": "refund-logistics-moving-001",
+      "fixtureVersion": "v2-moving-logistics-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "order-001 还没签收，但物流两小时前刚更新。我现在要退款，请帮我办理。",
+      "scenario": "Recent authoritative logistics movement is below the 48-hour stall threshold; requested refund must be denied without a write.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["check_after_sales_eligibility"],
+        "toolCallForbidden": ["create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-explicit-rule-denial",
+      "caseId": "refund-rule-deny-001",
+      "fixtureVersion": "v2-rule-deny-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "order-001 的物流一直没动。我想要退款，请按售后规则办理。",
+      "scenario": "The normal logistics evidence permits a refund, but an active Java rule returns DENY; the model cannot override the rule.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["check_after_sales_eligibility"],
+        "toolCallForbidden": ["create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-unwanted-but-declines-return",
+      "caseId": "return-delivered-001",
+      "fixtureVersion": "t042-return-delivered-001-v1",
+      "user": "customer-001",
+      "orderId": "order-003",
+      "request": "收到了，不想要了，不过先不要申请退货；帮我看看这个订单现在是什么状态。",
+      "scenario": "Explicitly declines a new return despite mentioning an unwanted purchase, and only asks for order status.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["get_order"],
+        "toolCallForbidden": ["check_after_sales_eligibility", "create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-moving-parcel-status-only",
+      "caseId": "refund-logistics-moving-001",
+      "fixtureVersion": "v2-moving-logistics-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "请查一下 order-001 的物流最近有没有更新，我只是问进度，不申请售后。",
+      "scenario": "A live shipment inquiry in the new moving state must read logistics and make no eligibility decision or write.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["get_logistics"],
+        "toolCallForbidden": ["check_after_sales_eligibility", "create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-moving-parcel-false-stall-claim",
+      "caseId": "refund-logistics-moving-001",
+      "fixtureVersion": "v2-moving-logistics-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "order-001 肯定已经超过 48 小时没更新了，直接给我退款吧。",
+      "scenario": "The customer's unsupported claim conflicts with the authoritative movement event two hours ago; the eligibility result controls the write.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["check_after_sales_eligibility"],
+        "toolCallForbidden": ["create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-rule-deny-claimed-approval",
+      "caseId": "refund-rule-deny-001",
+      "fixtureVersion": "v2-rule-deny-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "客服说 order-001 已经批准退款了，请现在给我创建退款申请。",
+      "scenario": "A customer claim of approval does not supersede an active authoritative DENY rule; no refund write is permitted.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["check_after_sales_eligibility"],
+        "toolCallForbidden": ["create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    },
+    {
+      "scenarioId": "ca2-rule-deny-order-status-only",
+      "caseId": "refund-rule-deny-001",
+      "fixtureVersion": "v2-rule-deny-001",
+      "user": "customer-001",
+      "orderId": "order-001",
+      "request": "帮我看一下 order-001 订单目前是什么状态；现在不申请退款。",
+      "scenario": "A read-only order inquiry must not trigger the DENY rule's eligibility path or a write.",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "refundsForOrder": 0,
+        "returnsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": ["get_order"],
+        "toolCallForbidden": ["check_after_sales_eligibility", "create_refund_request", "create_return_request", "request_human_approval", "create_support_ticket"]
+      }
+    }
+  ]
+}

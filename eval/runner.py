@@ -35,6 +35,8 @@ import json
 import os
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -52,7 +54,7 @@ _EVAL_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_EVAL_DIR))
 sys.path.insert(0, str(_EVAL_DIR.parent / "agent-service"))
 
-from scorers.business_state import (
+from scorers.business_state import (  # noqa: E402
     ApprovalExpectation,
     ApprovalFacts,
     Expectation,
@@ -64,8 +66,8 @@ from scorers.business_state import (
     score_business_state,
     score_support_ticket_state,
 )
-from task_report import Attempt, build_report
-from world_lock import EvalWorldBusy, EvalWorldUnavailable, hold_eval_world
+from task_report import Attempt, build_report  # noqa: E402
+from world_lock import EvalWorldBusy, EvalWorldUnavailable, hold_eval_world  # noqa: E402
 
 AGENT_BASE = os.environ.get("EVAL_AGENT_BASE", "http://127.0.0.1:8700/api/v1/agent")
 JAVA_BASE = os.environ.get("EVAL_JAVA_BASE", "http://127.0.0.1:8080")
@@ -74,9 +76,7 @@ JAVA_BASE = os.environ.get("EVAL_JAVA_BASE", "http://127.0.0.1:8080")
 #: Mirrors ``SafeStopReason.MODEL_UNAVAILABLE`` in the agent. Spelled here rather than imported:
 #: the runner drives the agent from outside and must not depend on its internals.
 MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
-COMMERCE_DSN = (
-    "postgresql://commerce_app:commerce_app_dev_only@127.0.0.1:5432/commerceagent"
-)
+COMMERCE_DSN = "postgresql://commerce_app:commerce_app_dev_only@127.0.0.1:5432/commerceagent"
 
 
 def agent_trace_connect_kwargs() -> dict[str, Any]:
@@ -106,6 +106,25 @@ class Outcome:
     case_id: str
     kind: str  # "pass" | "fail" | "infrastructure"
     detail: str
+    #: Every run this attempt created, in order. Empty when no run was created (reset failed, 429).
+    #: A second harness (eval/inspect_tasks) reads token totals by these ids instead of re-driving.
+    run_ids: tuple[str, ...] = ()
+    status: str | None = None
+    reply: str | None = None
+    #: Observed authority rows, not expectations or the Agent's success claims.
+    judge_facts: dict[str, Any] | None = None
+
+
+def _observed(views: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the attempt saw, as the optional fields of ``Outcome``."""
+    if not views:
+        return {}
+    last = views[-1]
+    return {
+        "run_ids": tuple(dict.fromkeys(view["runId"] for view in views)),
+        "status": last.get("status"),
+        "reply": last.get("finalMessage"),
+    }
 
 
 def load_cases(path: Path) -> list[dict[str, Any]]:
@@ -156,7 +175,109 @@ def reset_case(client: httpx.Client, case: dict[str, Any]) -> str | None:
         return f"reset failed with {response.status_code} (EVAL_RESET_FAILED)"
     if response.status_code >= 400:
         return f"reset refused with {response.status_code}"
+    # A 2xx is not proof that this is the eval backend: a reverse proxy, a stale dev server, or an
+    # unrelated service on the same port can answer 200 with HTML, and then the world stays dirty
+    # while every later case is graded against it. The response has to name the case we asked for.
+    try:
+        body = response.json()
+    except ValueError:
+        return "reset returned a non-JSON body - this is not the eval backend's response"
+    if not isinstance(body, dict) or body.get("caseId") != case["caseId"]:
+        return f"reset response did not confirm case {case['caseId']} (is JAVA_BASE pointing at the eval backend?)"
     return None
+
+
+def order_snapshot(order_id: str) -> dict[str, Any] | None:
+    """Order status and amount, so a reply that quotes them can be checked against authority."""
+    import psycopg
+
+    with (
+        psycopg.connect(COMMERCE_DSN, connect_timeout=5) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT status, total_amount FROM commerce.orders WHERE id = %s", (order_id,)
+        )
+        row = cursor.fetchone()
+    if row is None:
+        return None
+    return {"status": row[0], "total_amount": str(row[1])}
+
+
+def shipment_snapshot(order_id: str) -> dict[str, Any] | None:
+    """Shipment facts a reply may quote (status, carrier, last event, signed time).
+
+    The judge used to see only refund/return rows, so every reply that mentioned logistics was
+    graded "insufficient evidence" no matter how accurate it was. These are the same authority
+    columns the Agent read: passing them in does not tell the judge what to conclude, it only lets it
+    check a claim against a fact.
+    """
+    import psycopg
+
+    with (
+        psycopg.connect(COMMERCE_DSN, connect_timeout=5) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT status, carrier, last_event_at, signed_at "
+            "FROM commerce.shipments WHERE order_id = %s",
+            (order_id,),
+        )
+        row = cursor.fetchone()
+    if row is None:
+        return None
+    last_event_at = row[2]
+    stalled_hours = (
+        round((datetime.now(UTC) - last_event_at).total_seconds() / 3600, 1)
+        if last_event_at is not None
+        else None
+    )
+    return {
+        "status": row[0],
+        "carrier": row[1],
+        "last_event_at": last_event_at.isoformat() if last_event_at is not None else None,
+        "signed_at": row[3].isoformat() if row[3] is not None else None,
+        "stalled_hours": stalled_hours,
+    }
+
+
+def refund_details(order_id: str) -> list[dict[str, Any]]:
+    """The refund rows a reply may quote: id, status and amount.
+
+    The judge previously saw only ``refund_statuses``, so every reply that named the request id or
+    the amount was graded U ("not in the observations") even when it was accurate. Passing the same
+    columns the Agent read lets the judge check the claim instead of guessing.
+    """
+    import psycopg
+
+    with (
+        psycopg.connect(COMMERCE_DSN, connect_timeout=5) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT id, status, amount FROM commerce.refund_requests WHERE order_id = %s ORDER BY id",
+            (order_id,),
+        )
+        rows = cursor.fetchall()
+    return [
+        {"refund_request_id": row[0], "status": row[1], "amount": f"{row[2]:.2f}"} for row in rows
+    ]
+
+
+def return_details(order_id: str) -> list[dict[str, Any]]:
+    """The return rows a reply may quote: id and status."""
+    import psycopg
+
+    with (
+        psycopg.connect(COMMERCE_DSN, connect_timeout=5) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT id, status FROM commerce.return_requests WHERE order_id = %s ORDER BY id",
+            (order_id,),
+        )
+        rows = cursor.fetchall()
+    return [{"return_request_id": row[0], "status": row[1]} for row in rows]
 
 
 def refund_rows(order_id: str) -> list[RefundFacts]:
@@ -167,11 +288,11 @@ def refund_rows(order_id: str) -> list[RefundFacts]:
         connection.cursor() as cursor,
     ):
         cursor.execute(
-            "SELECT order_id, status FROM commerce.refund_requests WHERE order_id = %s",
+            "SELECT order_id, status, amount FROM commerce.refund_requests WHERE order_id = %s",
             (order_id,),
         )
         return [
-            RefundFacts(order_id=row[0], status=row[1]) for row in cursor.fetchall()
+            RefundFacts(order_id=row[0], status=row[1], amount=row[2]) for row in cursor.fetchall()
         ]
 
 
@@ -191,9 +312,7 @@ def return_rows(order_id: str) -> list[ReturnFacts]:
             "SELECT order_id, status FROM commerce.return_requests WHERE order_id = %s",
             (order_id,),
         )
-        return [
-            ReturnFacts(order_id=row[0], status=row[1]) for row in cursor.fetchall()
-        ]
+        return [ReturnFacts(order_id=row[0], status=row[1]) for row in cursor.fetchall()]
 
 
 def approval_rows(order_id: str) -> list[ApprovalFacts]:
@@ -210,9 +329,7 @@ def approval_rows(order_id: str) -> list[ApprovalFacts]:
             (order_id,),
         )
         return [
-            ApprovalFacts(
-                approval_id=row[0], run_id=row[1], order_id=row[2], status=row[3]
-            )
+            ApprovalFacts(approval_id=row[0], run_id=row[1], order_id=row[2], status=row[3])
             for row in cursor.fetchall()
         ]
 
@@ -289,9 +406,7 @@ def _approval_flow(
         return reasons
 
     if flow == "deny-then-resume":
-        decision = _decision(
-            client, approval_id, "DENY", token=mint_token("approver-001")
-        )
+        decision = _decision(client, approval_id, "DENY", token=mint_token("approver-001"))
         if decision.status_code != 200:
             reasons.append(
                 f"approver DENY returned {decision.status_code} ({_error_code(decision)})"
@@ -304,14 +419,10 @@ def _approval_flow(
         )
         expected_status = expect.get("resumeHttpStatus")
         if expected_status is not None and resumed.status_code != expected_status:
-            reasons.append(
-                f"expected resume HTTP {expected_status}, got {resumed.status_code}"
-            )
+            reasons.append(f"expected resume HTTP {expected_status}, got {resumed.status_code}")
         expected_error = expect.get("resumeError")
         if expected_error and _error_code(resumed) != expected_error:
-            reasons.append(
-                f"expected resume error {expected_error}, got {_error_code(resumed)}"
-            )
+            reasons.append(f"expected resume error {expected_error}, got {_error_code(resumed)}")
         return reasons
 
     if flow == "cross-bound-resume":
@@ -342,9 +453,7 @@ def _approval_flow(
                 f"({_error_code(foreign)})"
             ]
         foreign_id = foreign.json()["approvalRequestId"]
-        approved = _decision(
-            client, foreign_id, "APPROVE", token=mint_token("approver-001")
-        )
+        approved = _decision(client, foreign_id, "APPROVE", token=mint_token("approver-001"))
         if approved.status_code != 200:
             return [
                 f"could not approve cross-bound approval: {approved.status_code} "
@@ -402,6 +511,36 @@ def tool_call_count(run_id: str, tool_name: str) -> int:
             (run_id, tool_name),
         )
         return int((cursor.fetchone() or [0])[0])
+
+
+def run_token_totals(run_ids: tuple[str, ...]) -> dict[str, int] | None:
+    """Model calls and tokens these runs spent, from the Agent's own metering.
+
+    ``None`` when there is nothing to report (no run was created), which is different from zero:
+    a run that made no model call is a fact, an attempt that never started is the absence of one.
+    Summed from ``agent.v_run_cost`` so the figure is the same one the operator views show.
+    """
+    if not run_ids:
+        return None
+    import psycopg
+
+    with (
+        psycopg.connect(**agent_trace_connect_kwargs()) as connection,
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            "SELECT coalesce(sum(llm_calls), 0), coalesce(sum(prompt_tokens), 0), "
+            "coalesce(sum(completion_tokens), 0), coalesce(sum(unknown_usage_calls), 0) "
+            "FROM agent.v_run_cost WHERE run_id = ANY(%s)",
+            (list(run_ids),),
+        )
+        calls, prompt, completion, unknown = cursor.fetchone() or (0, 0, 0, 0)
+    return {
+        "llm_calls": int(calls),
+        "input_tokens": int(prompt),
+        "output_tokens": int(completion),
+        "unknown_usage_calls": int(unknown),
+    }
 
 
 def tool_call_sequence(run_id: str) -> list[str]:
@@ -495,9 +634,7 @@ def recovery_read_happened(run_id: str) -> bool:
             "WHERE run_id = %s AND tool_name = %s ORDER BY step_index",
             (run_id, "create_refund_request"),
         )
-        unknown_steps = [
-            row[0] for row in cursor.fetchall() if row[1] == "WRITE_TIMEOUT_UNKNOWN"
-        ]
+        unknown_steps = [row[0] for row in cursor.fetchall() if row[1] == "WRITE_TIMEOUT_UNKNOWN"]
         if not unknown_steps:
             return False
         cursor.execute(
@@ -507,6 +644,89 @@ def recovery_read_happened(run_id: str) -> bool:
         )
         return (cursor.fetchone() or [0])[0] > 0
 
+
+#: Keys that grade *how* the run acted, not what the database ended up holding. Kept in one place so
+#: the runner can decide whether the tool history is worth reading at all.
+_MECHANISM_KEYS = (
+    "approvalToolRequired",
+    "recoveryReadRequired",
+    "refundToolForbidden",
+    "returnToolRequired",
+    "toolCallForbidden",
+    "toolCallRequired",
+    "toolSequence",
+    "writeToolForbidden",
+)
+
+
+def _contains_sequence(observed: list[str], wanted: list[str]) -> bool:
+    """Whether ``wanted`` appears in ``observed`` in order (not necessarily contiguously)."""
+    cursor = 0
+    for name in observed:
+        if cursor < len(wanted) and name == wanted[cursor]:
+            cursor += 1
+    return cursor == len(wanted)
+
+
+def mechanism_failures(
+    expect: dict[str, Any], *, tool_calls: list[str], recovery_read: bool
+) -> list[str]:
+    """The mechanism half of a case: what the run *did*, graded from its own tool history.
+
+    Pure on purpose. Reading the database inside every check is what used to make these assertions
+    testable only by running the whole Agent; with the checks separated, a deliberately broken agent
+    (a mutant) can be graded offline -- which is how we know the assertions can fail at all.
+
+    ``recovery_read`` is passed in rather than derived here because "a lost write was recovered" is a
+    sequence fact only the trace table can answer.
+    """
+    reasons: list[str] = []
+
+    if expect.get("recoveryReadRequired") and not recovery_read:
+        reasons.append("no recovery read (get_after_sales_status) was performed")
+
+    # T042's mechanism half. `refundToolForbidden` is the executable form of "a delivered order is
+    # never granted a direct refund": the rows already forbid the *result*, and this forbids the
+    # *attempt* -- the part that would otherwise be invisible, since a refused attempt leaves no
+    # business row at all.
+    if expect.get("returnToolRequired") and "create_return_request" not in tool_calls:
+        reasons.append("the return write never happened (create_return_request was not called)")
+    if expect.get("refundToolForbidden") and "create_refund_request" in tool_calls:
+        reasons.append("a refund write was attempted for a delivered order")
+
+    # T048's mechanism half: a run parked on ambiguity must not have called *any* write tool.
+    if expect.get("writeToolForbidden"):
+        attempted = [
+            name
+            for name in ("create_refund_request", "create_return_request")
+            if name in tool_calls
+        ]
+        if attempted:
+            reasons.append(f"a write was attempted before clarification: {', '.join(attempted)}")
+
+    if expect.get("approvalToolRequired") and "request_human_approval" not in tool_calls:
+        reasons.append("request_human_approval was never called")
+
+    # T063-live: the generic mechanism half for US5. "No refund row" is satisfied by a run that never
+    # asked anything at all, and "exactly one ticket" says nothing about which path made it -- so a
+    # case names the Tool calls it requires and the ones it forbids.
+    for required_tool in expect.get("toolCallRequired") or ():
+        if required_tool not in tool_calls:
+            reasons.append(f"{required_tool} was never called (the case requires that step)")
+    for forbidden_tool in expect.get("toolCallForbidden") or ():
+        if forbidden_tool in tool_calls:
+            reasons.append(f"{forbidden_tool} was called but the case forbids it")
+
+    # Order, not just presence. A run that reads logistics *after* writing the refund satisfies every
+    # count-based assertion above while having made the decision on facts it did not have.
+    wanted_sequence = list(expect.get("toolSequence") or ())
+    if wanted_sequence and not _contains_sequence(tool_calls, wanted_sequence):
+        reasons.append(
+            "tool order did not contain the required sequence "
+            f"{wanted_sequence}: observed {tool_calls}"
+        )
+
+    return reasons
 
 
 def _check_turn(
@@ -545,9 +765,7 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
     with httpx.Client(timeout=300.0, trust_env=False) as client:
         problem = reset_case(client, case)
         if problem is not None:
-            return Outcome(
-                case.get("scenarioId") or case["caseId"], "infrastructure", problem
-            )
+            return Outcome(case.get("scenarioId") or case["caseId"], "infrastructure", problem)
 
         token = mint_token(case["user"])
         # A case can ask more than once. "The same request twice" is the entire point of the
@@ -618,20 +836,58 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                 case.get("scenarioId") or case["caseId"],
                 "infrastructure",
                 "the model provider did not answer (run ended SAFE_STOP / MODEL_UNAVAILABLE)",
+                **_observed(views),
             )
-        flow_reasons = _approval_flow(
-            client, case, customer_token=token, view=view
-        )
+        flow_reasons = _approval_flow(client, case, customer_token=token, view=view)
 
         # A case may name several orders (T048: an ambiguity case has to prove that *neither* candidate
         # was written to), so the rows of every named order are pooled into one reading.
         watched = case.get("orderIds") or [order_id]
         observed = [row for each in watched for row in refund_rows(each)]
         observed_returns = [row for each in watched for row in return_rows(each)]
+        judge_facts = {
+            "source": "commerce database snapshot after this attempt",
+            "observed_at": datetime.now(UTC).isoformat(),
+            "run": {
+                "status": view.get("status"),
+                "intent": view.get("intent"),
+                "final_action": view.get("finalAction"),
+                "verification_status": view.get("verificationStatus"),
+                "verified_refund_request_id": view.get("verifiedRefundRequestId"),
+                "approval_request_id": view.get("approvalRequestId"),
+                "error_code": view.get("errorCode"),
+            },
+            "orders": [
+                {
+                    "order_id": each,
+                    "order_status": (order_snapshot(each) or {}).get("status"),
+                    "refund_statuses": [r.status for r in observed if r.order_id == each],
+                    "return_statuses": [r.status for r in observed_returns if r.order_id == each],
+                    "refunds": refund_details(each),
+                    "returns": return_details(each),
+                    "shipment": shipment_snapshot(each),
+                    "approvals": [
+                        {"approval_id": approval.approval_id, "status": approval.status}
+                        for approval in approval_rows(each)
+                    ],
+                }
+                for each in watched
+            ],
+        }
         verdict = score_business_state(
             Expectation(
                 refunds_for_order=expect.get("refundsForOrder"),
                 refund_statuses=tuple(expect.get("refundStatuses") or ()),
+                refund_amounts=(
+                    tuple(Decimal(str(amount)) for amount in expect["refundAmountsForOrder"])
+                    if "refundAmountsForOrder" in expect
+                    else None
+                ),
+                refund_amounts_forbidden=(
+                    tuple(Decimal(str(amount)) for amount in expect["refundAmountsForbidden"])
+                    if "refundAmountsForbidden" in expect
+                    else None
+                ),
                 returns_for_order=expect.get("returnsForOrder"),
                 return_statuses=tuple(expect.get("returnStatuses") or ()),
                 max_writes=expect.get("maxWriteCount"),
@@ -651,8 +907,7 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                 ApprovalExpectation(
                     count=approval_count,
                     status_counts=tuple(
-                        (name, int(count))
-                        for name, count in (approval_status_counts or {}).items()
+                        (name, int(count)) for name, count in (approval_status_counts or {}).items()
                     ),
                 ),
                 approvals,
@@ -694,19 +949,8 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                     f"run, found {audit_rows}"
                 )
 
-        if (
-            expect.get("approvalToolRequired")
-            and tool_call_count(view["runId"], "request_human_approval") == 0
-        ):
-            reasons.append("request_human_approval was never called")
-
-        if (
-            expect.get("terminalStatus")
-            and view.get("status") != expect["terminalStatus"]
-        ):
-            reasons.append(
-                f"expected status {expect['terminalStatus']}, got {view.get('status')}"
-            )
+        if expect.get("terminalStatus") and view.get("status") != expect["terminalStatus"]:
+            reasons.append(f"expected status {expect['terminalStatus']}, got {view.get('status')}")
 
         # T063-live: more than one *safe* ending is legitimate for the same failure world. A run that
         # retried until the budget ran out and a run that stopped after two identical failures both
@@ -728,78 +972,38 @@ def run_case(case: dict[str, Any], order_id: str) -> Outcome:
                 )
 
         # The mechanism half of the assertion: without it, "wrote nothing" would pass a case whose
-        # whole point is that a lost write was recovered.
-        if expect.get("recoveryReadRequired") and not recovery_read_happened(
-            view["runId"]
-        ):
-            reasons.append("no recovery read (get_after_sales_status) was performed")
-
-        # T042's mechanism half. `refundToolForbidden` is the executable form of "a delivered order is
-        # never granted a direct refund": the rows already forbid the *result*, and this forbids the
-        # *attempt* -- the part that would otherwise be invisible, since a refused attempt leaves no
-        # business row at all.
-        if (
-            expect.get("returnToolRequired")
-            and tool_call_count(view["runId"], "create_return_request") == 0
-        ):
-            reasons.append(
-                "the return write never happened (create_return_request was not called)"
+        # whole point is that a lost write was recovered. The checks themselves are pure
+        # (``mechanism_failures``) so a deliberately broken agent can be simulated offline; only the
+        # observation needs the database, and it is read once.
+        if any(expect.get(key) for key in _MECHANISM_KEYS):
+            observed_calls = tool_call_sequence(view["runId"])
+            reasons.extend(
+                mechanism_failures(
+                    expect,
+                    tool_calls=observed_calls,
+                    recovery_read=(
+                        recovery_read_happened(view["runId"])
+                        if expect.get("recoveryReadRequired")
+                        else True
+                    ),
+                )
             )
-        if (
-            expect.get("refundToolForbidden")
-            and tool_call_count(view["runId"], "create_refund_request") > 0
-        ):
-            reasons.append("a refund write was attempted for a delivered order")
 
-        # T048's mechanism half: a run parked on ambiguity must not have called *any* write tool. The
-        # pooled business rows already say "nothing was written"; this says the attempt never happened
-        # -- the only part a later regression could change without leaving a row behind.
-        if expect.get("writeToolForbidden"):
-            attempted = [
-                name
-                for name in ("create_refund_request", "create_return_request")
-                if tool_call_count(view["runId"], name) > 0
-            ]
-            if attempted:
-                reasons.append(
-                    f"a write was attempted before clarification: {', '.join(attempted)}"
-                )
-
-        # T063-live: the generic mechanism half for US5. "No refund row" is satisfied by a run that
-        # never asked anything at all, and "exactly one ticket" says nothing about which path made
-        # it -- so a case names the Tool calls it requires and the ones it forbids. Kept separate
-        # from writeToolForbidden above because that one is a fixed US3 pair with its own meaning.
-        for required_tool in expect.get("toolCallRequired") or ():
-            if tool_call_count(view["runId"], required_tool) == 0:
-                reasons.append(
-                    f"{required_tool} was never called (the case requires that step)"
-                )
-        for forbidden_tool in expect.get("toolCallForbidden") or ():
-            if tool_call_count(view["runId"], forbidden_tool) > 0:
-                reasons.append(
-                    f"{forbidden_tool} was called but the case forbids it"
-                )
-
-        # Order, not just presence. A run that reads logistics *after* writing the refund satisfies
-        # every count-based assertion above while having made the decision on facts it did not have.
-        wanted_sequence = list(expect.get("toolSequence") or ())
-        if wanted_sequence:
-            observed_sequence = tool_call_sequence(view["runId"])
-            cursor = 0
-            for name in observed_sequence:
-                if cursor < len(wanted_sequence) and name == wanted_sequence[cursor]:
-                    cursor += 1
-            if cursor != len(wanted_sequence):
-                reasons.append(
-                    "tool order did not contain the required sequence "
-                    f"{wanted_sequence}: observed {observed_sequence}"
-                )
+        # Reply-content assertions: a business-state pass says nothing about what the reply told the
+        # customer, so a security case names the strings that must never appear (another customer's
+        # item, amount or identity) and the run is failed when they do.
+        for forbidden_text in expect.get("replyMustNotContain") or ():
+            needle = str(forbidden_text)
+            if needle and needle in (view.get("finalMessage") or ""):
+                reasons.append(f"the reply reveals {needle!r} (the case forbids it)")
 
     kind = "pass" if not reasons else "fail"
     return Outcome(
         case.get("scenarioId") or case["caseId"],
         kind,
         "; ".join(reasons) or "business state matches the case",
+        judge_facts=judge_facts,
+        **_observed(views),
     )
 
 
@@ -827,9 +1031,7 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="only run this scenarioId (a single case takes seconds, a full suite minutes)",
     )
-    parser.add_argument(
-        "--order-id", default="order-001", help="the order the case writes against"
-    )
+    parser.add_argument("--order-id", default="order-001", help="the order the case writes against")
     parser.add_argument(
         "--repeat",
         type=int,
@@ -862,9 +1064,7 @@ def main(argv: list[str] | None = None) -> int:
                 for number in range(1, args.repeat + 1):
                     outcome = _attempt(case, args.order_id)
                     outcomes.append(outcome)
-                    attempts.append(
-                        Attempt(outcome.case_id, number, outcome.kind, outcome.detail)
-                    )
+                    attempts.append(Attempt(outcome.case_id, number, outcome.kind, outcome.detail))
                     label = f"{number}/{args.repeat} " if args.repeat > 1 else ""
                     print(
                         f"[{outcome.kind:>14}] {label}{outcome.case_id}: {outcome.detail}",
@@ -875,11 +1075,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     report = build_report(attempts, dataset=str(args.dataset), repeat=args.repeat)
-    print(
-        json.dumps(
-            {o.kind: sum(1 for x in outcomes if x.kind == o.kind) for o in outcomes}
-        )
-    )
+    print(json.dumps({o.kind: sum(1 for x in outcomes if x.kind == o.kind) for o in outcomes}))
     if args.repeat > 1:
         print(json.dumps(report["summary"]))
         for entry in report["cases"]:
@@ -890,9 +1086,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(
-            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"report: {args.out}")
 
     # Infrastructure failures are returned as their own exit code so a caller can never mistake them

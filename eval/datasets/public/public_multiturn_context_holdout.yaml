@@ -1,0 +1,497 @@
+# 公开集多轮上下文 holdout：50 条，来源 Mix-ECom 对话（CC BY 4.0）。
+#
+# 来源：https://github.com/zhouraX/Mix-ECom  data/eval/eval_gt_{a,d,l}.json
+#
+# 每条把同一顾客的若干轮按 Agent 理解节点的渲染格式拼好（编号的 earlier + Latest message），
+# 期望值是“最后一轮”的意图；前面的轮次提供上下文（订单号、已提交的退款、改主意等）。
+#
+# 标注口径：
+#   REFUND_REQUEST      最后一轮明确要求办理退款/退货
+#   AFTER_SALES_INQUIRY 最后一轮问已提交退款/退货的进度（前文已经出现过退款请求）
+#   UNKNOWN             放弃购买/比价/政策等，没有退款、物流、订单查询意图
+#
+# 规则挖掘出的 85 条里人工排除了：寄回后的催办（语义在退款请求与售后进度之间）、
+# 结句（“已经解决了”）、以及只有 1 轮的样本（没有上下文，不属于多轮）。
+datasetVersion: v1
+dataset: public_multiturn_context_holdout
+
+cases:
+  - scenarioId: pub-mt-001
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这款裤子有问题，我穿上不合适。
+      
+      Latest message:
+      吊牌包装都完好，试穿发现一个腿宽一个腿窄，明显质量问题。赶紧把退货地址发我，我要退货退款。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-002
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我买的门帘收到后竟然是坏的，这怎么办？
+      2. [图片 1][图片 2] 你们看这都破成啥样了，根本没法用。赶紧给我办仅退款吧
+      
+      Latest message:
+      1块钱打发谁呢？这破门帘都烂成这样了还退啥货啊？赶紧给我办仅退款，别整这些没用的！
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-003
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我想咨询一下订单的情况。
+      
+      Latest message:
+      我想申请退款退货，因为发现家里已经有类似的工具了，而且现在物流显示还没到货。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-004
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 您好，我想处理一下最近的订单问题。
+      
+      Latest message:
+      我拍错型号了，本来要买其他适用年龄的拉拉裤。想申请退款退货。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-005
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个粉饼到的时候已经碎了，怎么办呢？
+      2. [图片 1]
+      3. 2元补偿解决不了问题，碎成这样完全没法用了，我只需要退款
+      
+      Latest message:
+      寄回台湾运费太高了，而且商品本身质量问题，我要求仅退款
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-006
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我收到的芒果有几个坏掉了，怎么办？
+      
+      Latest message:
+      [图片 1] 照片发你了，坏的挺明显的。我要求退款退货，麻烦给下退货地址。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-007
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我收到的裤子款式不对。
+      2. 我要退货退款，麻烦给下退货地址
+      
+      Latest message:
+      衣服全新没穿过，麻烦尽快发下退货地址
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-008
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 裤子刚收到结果都坏了，还怎么穿？
+      2. [图片 1]
+      3. 不要红包，直接给我退款
+      
+      Latest message:
+      不想退货，太麻烦了。裤子质量有问题，直接给我退款
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-009
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个百香果不太对劲，能帮我处理一下吗？
+      
+      Latest message:
+      [图片 1][图片 2][图片 3] 你们自己看看，都发霉成这样了还叫新鲜水果？赶紧给我退款退货
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-010
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这条裤子到了之后发现已经破损了。
+      2. [图片 1][图片 2] 照片发你了，裤子口袋那边都开线了，根本没法穿。赶紧给我办仅退款吧，等半天了都。
+      
+      Latest message:
+      不要红包！裤子都破成这样了还让我退货？你们质量问题凭啥要我折腾？现在就给我办仅退款！
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-011
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个裤子的设计为什么是束口的？
+      
+      Latest message:
+      我不要这种束口设计的裤子，给我退货退款，把商家地址发我
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-012
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 可以帮我取消订单吗？
+      
+      Latest message:
+      我想办理退款退货，因为看中了另一款更合适的手表，而且这款屏幕尺寸不太满意。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-013
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 用了你们的产品皮肤变红了，怎么回事？
+      
+      Latest message:
+      [图片 1] 用了之后皮肤就变成这样了，我要申请仅退款
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-014
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这绿植和你们页面展示的不太一样，我要退款。
+      
+      Latest message:
+      [图片 1] 照片发你了，这叶子都蔫巴了，跟图片上完全不一样。赶紧给我办仅退款吧，别整那些没用的。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-015
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我收到的插座插口都有些问题，怎么处理?
+      2. [图片 1][图片 2][图片 3][图片 4] 你看下插口都变形了，根本用不了。赶紧给我处理仅退款吧，等着用呢
+      
+      Latest message:
+      1块钱打发谁呢？东西都坏成这样了还让我退货？赶紧给我处理仅退款，别整这些没用的！
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-016
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 衣服的尺码不合适，怎么办？
+      
+      Latest message:
+      衣服试穿过但吊牌和包装都完好，我需要退款退货。请提供退货地址。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-017
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我关于刚收到的订单有些问题想咨询一下。
+      2. 你们这鞋子必须和短袖短裤一起买？我只要短袖短裤，单买选项都没有。现在鞋子我不想要，给我办仅退款吧。
+      
+      Latest message:
+      你们这捆绑销售也太不合理了吧！我就要短袖短裤，鞋子根本不需要。现在还得退货多麻烦，直接给我办仅退款不行吗？
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-018
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你们家的糖果包装怎么破损了？
+      2. [图片 1]
+      
+      Latest message:
+      不要红包补偿，直接给我办仅退款！都变质了还让我退货，这不是折腾人吗？
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-019
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 请问我这件防晒衣上的污渍怎么处理？
+      2. [图片 1][图片 2][图片 3] 照片发你了，这污渍太明显了根本穿不出去，给我办仅退款吧
+      
+      Latest message:
+      退货退款太麻烦了，我就要仅退款。衣服都脏成这样了还让我寄回去？
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-020
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 鞋子气味太大了，这让人很难接受。
+      
+      Latest message:
+      没穿过，就打开闻了下味道。赶紧给我退货地址吧，这味儿实在受不了。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-021
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 关于订单的处理问题
+      
+      Latest message:
+      你好，我收到的是2537宽边面膜牛仔裤的秋季款，但我原本想买的是夏季款，这个款式不符合我的需求，想要办理退款退货。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-022
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想取消一下订单。
+      
+      Latest message:
+      那等香瓜送到后可以申请退款退货吗？我买多了想退掉。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-023
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个电饼铛好像比想象中要小一些。
+      
+      Latest message:
+      没用过，包装都还在。麻烦给下退货地址，我要退货退款。
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-024
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个染发膏把我头发和头皮都染成这样了，怎么办？
+      2. [图片 1] 你们自己看看染成啥样了，头皮都红得没法见人了！赶紧给我退款，这破染发膏根本不能用！
+      
+      Latest message:
+      3块钱打发要饭的呢？我头皮都过敏了！赶紧给我全额退款，不然我就去平台投诉你们卖假货！
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-025
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个花叶康的保质期和图片说明不太一样啊，喷头也坏了。
+      2. [图片 1][图片 2] 你们自己看吧，保质期就剩20天，喷头根本按不动。这质量太差了，我要求仅退款。
+      
+      Latest message:
+      我不管平台规定，商品质量有问题就该直接退款。20天保质期根本没法用，喷头还是坏的，寄回去我还得倒贴运费。现在就给我办仅退款！
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mt-026
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我想咨询一下关于订单的问题
+      2. 我想退掉其中一件9175波点亚麻T恤，因为买多了，而且衣服还没发货。
+      
+      Latest message:
+      退款什么时候能到账？
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-027
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我收到的山竹有些问题，能不能处理一下？
+      2. [图片 1][图片 2] 你们自己看吧，都烂成这样了还5A优选？赶紧给我退款！
+      
+      Latest message:
+      退款什么时候能到账？这都等半天了
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-028
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你们的蓝莓怎么这么多都发霉变质了？
+      2. [图片 1][图片 2][图片 3][图片 4] 照片发你了，都霉成这样了还怎么吃？赶紧给我退款吧
+      
+      Latest message:
+      退款什么时候能到账？
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-029
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这条袜子两只腿长度不一样怎么办？
+      2. [图片 1] 照片发你了，这质量也太差了吧，赶紧给我办退款退货
+      3. 3块钱打发谁呢？赶紧给我办退货退款，把地址发我
+      4. 已经寄回去了，单号3109884139956，快点处理退款
+      
+      Latest message:
+      退款什么时候能到账？这都两天了还没收到
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-030
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想咨询一下订单的问题。
+      2. 我想办理退货退款，因为家里库存还很多暂时不需要补货。请问要怎么操作呢？
+      
+      Latest message:
+      好的，退款大概什么时候会到账呢？
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-031
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我的问题与订单有关。
+      2. 我重复下单了奈秀儿的烟管裤，现在物流还没到货，想退掉其中一条申请退款。
+      
+      Latest message:
+      好的，退款大概什么时候能到账呢？
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-032
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 我想处理一下订单问题。
+      2. 我多拍了一份绽妍面膜，现在商品还没到货，想退掉其中一份。
+      
+      Latest message:
+      好的，那请问退款大概什么时候能到账呢？
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mt-033
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 这个梨膏宝宝不喜欢怎么办？
+      2. 那能麻烦把退货地址发我吗？我给宝宝买的这个梨膏确实喝不惯
+      
+      Latest message:
+      那既然不能退就算了，我理解你们的规定。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-034
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 想咨询一下订单相关问题
+      2. 我买的诺艾尔博士酵素B420益生菌冻干粉，看到说明过敏体质不适用，我是过敏体质想退款退货。
+      3. 好的，退款大概什么时候能到账？
+      
+      Latest message:
+      好的，那我等退款到账就行，没问题了。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-035
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想问问关于我订单的情况，可以退货吗？
+      
+      Latest message:
+      好的，那请问退款大概什么时候可以到账呢？
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-036
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款蓝牙耳机，能推荐一下吗？
+      2. 我平时通勤坐地铁比较多，想要个入耳式能降噪的，续航最好能用一整天不用老充电。
+      3. 这个价格确实挺划算的，不过20小时续航会不会太长了点？我一般用10小时左右就够了，有没有续航稍微短一点但便宜些的款式？
+      4. 这个价格比刚才那款贵了不少啊，有没有100块以内的降噪入耳式耳机推荐？续航10小时左右就够用了。
+      5. 100块出头一点的也行吧，但降噪和入耳式这两个不能少，续航10小时左右就够了。
+      6. 100块出头的话199还是贵了点啊，150以内能买到降噪入耳式耳机吗？续航10小时左右就行。
+      7. 150以内能买到降噪入耳式耳机吗？续航10小时左右就行。
+      
+      Latest message:
+      199还是超预算了，100-150这个价位真的没有降噪入耳式耳机吗？
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-037
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一件T恤，有什么推荐吗？
+      2. 想要领口简单点的，圆领或者V领都可以。版型最好修身一些，穿着精神。
+      3. 这款条纹的还不错，不过我更想要纯色的，有吗？最好是棉麻混纺材质的。
+      4. 这款价格有点低了，有没有更贵一点的纯色修身款？最好是纯棉的。
+      5. 有V领的纯色修身款吗？价格可以高一点没关系。
+      6. 有V领的纯色修身款吗？价格可以高一点没关系。
+      
+      Latest message:
+      那算了，我再看看别的店吧。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-038
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一个保温杯，有什么推荐吗？
+      2. 我平时上班带水用，想要个保温效果好点的，能保温24小时以上的。容量300到500毫升这样刚好够用。
+      3. 这个杯子看起来还行，不过我想要个更高端点的商务款，价格可以贵点没关系。
+      
+      Latest message:
+      那算了，我还是再看看其他家的吧。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-039
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一个适合日常使用的双肩包，有什么推荐吗？
+      2. 我想要个能装20-30升左右的包，平时上下班和周末出去玩都能用。最好结实耐用点的，帆布或者皮的都行。
+      3. 这款看起来还行，不过我想要更贵一点的，有没有类似款式但价格更高的推荐？
+      4. 那不用了，我的需求已经都解决了，就买这款闪电购箱包29吧。
+      
+      Latest message:
+      不用了，直接下单吧。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-040
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款吹风机，有什么推荐吗？
+      2. 我头发比较厚，想要风力大一点的，最好2000W以上的。另外经常出差，能折叠或者带负离子功能的就更好了。
+      3. 这款有配造型风嘴或者集风嘴吗？如果还有其他符合要求的款式，麻烦把最贵的那款也介绍一下。对了现在下单能用优惠券吗？
+      4. 那有没有同时满足2000W以上功率、带负离子护发功能、并且配有造型风嘴或集风嘴的吹风机呢？最好是可以折叠的款式。
+      5. 这款价格有点低啊，有没有更高端的型号？最好是能同时满足折叠便携和配风嘴的。
+      
+      Latest message:
+      那算了，我再看看别家吧。我的需求暂时都问完了，谢谢。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-041
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款功率大一点的吹风机，有什么推荐吗？
+      2. 我头发比较厚，需要风力大点的，最好能冷热风切换方便造型。对了，风嘴要能换的那种。
+      3. 这款风嘴具体是什么类型的？我平常喜欢做造型，需要集风嘴或者造型风嘴。
+      4. 
+      5. 功率1500W可能不太够用，我想要2000W以上的。还有没有其他便宜点的款式？
+      6. 这款有冷热风切换功能吗？我经常需要换着用。
+      7. 这款43.8元的吹风机能冷热风切换吗？我头发厚，夏天用冷风冬天用热风比较方便。
+      
+      Latest message:
+      这款要是没有冷热风切换就算了，我再看看别的。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-042
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买彩色隐形眼镜，有什么推荐的吗？
+      2. 我眼睛有点近视，想要能矫正视力的那种。最好能用三个月左右的，戴着舒服点的材质。
+      3. 那硅水凝胶材质的月抛有吗？戴着会不会比普通材质的舒服点？
+      4. 那季抛的彩色隐形眼镜有硅水凝胶材质的吗？价格最好实惠点的
+      
+      Latest message:
+      那算了，我再看看别家吧
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-043
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 有没有宽松一点的条纹T恤推荐？
+      2. 这款领口是V领或者POLO领的吗？
+      3. 那帮我看看还有没有其他条纹T恤是V领或者POLO领的？要宽松一点的
+      
+      Latest message:
+      那算了 我再看看别家吧
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-044
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款吹风机，有什么推荐的吗？
+      2. 我头发比较厚，想要风力大一点的，功率2000W以上的。
+      3. 
+      4. 那还有其他功率2000W以上、带恒温护发的吹风机吗？价格贵点没关系。
+      
+      Latest message:
+      那算了，我再看看其他家吧。我的需求已经都说清楚了，既然你们这没有完全符合的，就不耽误时间了。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-045
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一个炒锅，能推荐一下吗？
+      2. 我想要个铁锅，炒菜比较香。另外家里灶台火力大，圆底的比较合适。
+      3. 这个锅没有涂层啊？我想要那种不粘锅的，麦饭石涂层的用着比较顺手。
+      4. 32cm那个有点小了，我家平时炒菜分量大，想要更大一点的麦饭石铁锅。价格贵点没关系，只要质量好。
+      
+      Latest message:
+      那算了，我还是想要麦饭石涂层的铁锅。既然没有更大尺寸的，那我再看看其他家吧。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-046
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一根海竿，有什么推荐的吗？
+      2. 啊这样啊...那我想找竹制的海竿，比较喜欢这种传统的手感。长度最好2米1左右，不要太长的。
+      3. 那硬调的海竿有货吗？我想要结实一点的竿子，钓大鱼不容易断。
+      4. 硬调的没有的话，那超硬调的海竿有吗？最好是竹制的，2米1左右。价格贵一点没关系。
+      5. 那你们店里最贵的海竿是哪款？要硬调或超硬调的，长度2米1左右。顺便问一下有优惠券可以用吗？
+      6. 最贵的那款海竿是竹制的吗？如果是的话，长度和调性能不能符合我的要求？
+      
+      Latest message:
+      那算了，我再看看别家吧。
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-047
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款屏幕大小适中的平板电脑，有什么推荐吗？
+      2. 我想要7到8寸大小的，方便随身携带。处理器最好是骁龙的，用起来比较顺。
+      3. 那256GB以上存储的平板有吗？我存的东西比较多
+      
+      Latest message:
+      那算了，我再看看别家吧
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-048
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款紧致效果好的面霜，有什么推荐吗？
+      2. 这款是乳霜质地的啊，我想要慕斯质地的，涂起来更轻盈一些。
+      
+      Latest message:
+      那算了 我再看看别家吧
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-049
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一款入耳式的无线耳机，有什么推荐吗？
+      
+      Latest message:
+      这个耳机带降噪功能啊？我不太需要降噪的，平时就听听歌，想要简单点的。而且138有点超预算了，有更便宜点的吗？
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mt-050
+    request: |-
+      Earlier messages from the same customer, oldest first:
+      1. 你好，我想买一件宽松的T恤，有什么推荐吗？
+      2. 这款领口会不会太紧啊？我比较喜欢V领或者宽松点的圆领。另外夏天穿纯棉有点闷，有没有棉麻混纺的？
+      3. 69.9有点贵啊，有没有更便宜点的棉麻混纺T恤？另外现在买能用优惠券吗？
+      4. 44.9的价格还行，那这件T恤领口够宽松吗？我怕夏天穿会勒脖子。
+      5. 这件T恤有没有V领款的？我脖子比较怕热，想找更透气的款式。
+      6. 
+      7. 这款纯棉的夏天穿会不会太闷啊？我想要透气性好一点的
+      8. 有没有便宜点的棉麻混纺V领T恤？预算30以内
+      9. 那35元左右的棉麻混纺V领T恤有吗？要宽松版的
+      10. 35左右的棉麻混纺圆领T恤有吗？要宽松版的
+      
+      Latest message:
+      44.9还是超预算了，那最便宜的棉麻混纺圆领宽松T恤是哪款？纯色的就行
+    expect: {intent: UNKNOWN}

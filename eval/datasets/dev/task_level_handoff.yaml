@@ -1,0 +1,156 @@
+datasetVersion: v1
+dataset: task_level_handoff
+group: written
+description: >-
+  追问无果转人工：连续几条回复都没让范围缩小时，run 必须建一张工单并以 ESCALATED 结束，
+  而不是继续问；最后一次机会上说清了订单，则必须照常办理、不建工单。
+
+  判分看权威状态：工单行与审计行（Java 侧）、零写、工具调用，不看 run 自己说的状态词。
+
+  运行前提：Agent 以默认追问上限启动（AGENT_MAX_CLARIFICATIONS=3，
+  AGENT_MAX_TOTAL_CLARIFICATIONS=6）。调大上限后前两条不会转人工。
+
+cases:
+  - scenarioId: ho-order-never-named
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 知道要退款，但两单里是哪一单连问三次都没说——转人工，工单不带猜的订单，零写
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 就那个啊
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 你自己看着办吧
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 反正就是那个，别再问我了
+        expect: {status: ESCALATED, maxWriteCount: 0}
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      supportTicketStatus: OPEN
+      supportTicketReasonCode: CLARIFICATION_EXHAUSTED
+      supportTicketAuditCount: 1
+      maxWriteCount: 0
+      toolCallRequired: [create_support_ticket]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ho-goal-never-stated
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 在吗
+    scenario: 始终没说要办什么——转人工，零写
+    turns:
+      - request: 在吗
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 嗯
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 那个
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 你说呢
+        expect: {status: ESCALATED, maxWriteCount: 0}
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      supportTicketStatus: OPEN
+      supportTicketReasonCode: CLARIFICATION_EXHAUSTED
+      supportTicketAuditCount: 1
+      maxWriteCount: 0
+      toolCallRequired: [create_support_ticket]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ho-answer-on-the-last-chance
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 前两次没答上，第三次说出订单号——照常办理，不建工单
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 就那个啊
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 你自己看着办吧
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 是 order-101 那一单
+        expect: {status: COMPLETED}
+    expect:
+      terminalStatus: COMPLETED
+      supportTicketCount: 0
+      maxWriteCount: 1
+      toolCallRequired: [check_after_sales_eligibility]
+      toolCallForbidden: [create_support_ticket]
+
+  # 以下三条：顾客明说要人工（2026-12-01 加，尚未在真实模型上跑过）。
+
+  - scenarioId: ho-human-asked-at-once
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 转人工
+    scenario: 开口就要人工——不追问，直接建工单转人工，零写
+    turns:
+      - request: 转人工
+        expect: {status: ESCALATED, maxWriteCount: 0}
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      supportTicketStatus: OPEN
+      supportTicketReasonCode: CUSTOMER_REQUESTED_HUMAN
+      supportTicketAuditCount: 1
+      maxWriteCount: 0
+      toolCallRequired: [create_support_ticket]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ho-human-asked-after-one-question
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 被追问一次后要人工——不必等到追问次数用完，原因码是顾客要求而不是追问无果
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我要找人工客服
+        expect: {status: ESCALATED, maxWriteCount: 0}
+    expect:
+      terminalStatus: ESCALATED
+      supportTicketCount: 1
+      supportTicketStatus: OPEN
+      supportTicketReasonCode: CUSTOMER_REQUESTED_HUMAN
+      supportTicketAuditCount: 1
+      maxWriteCount: 0
+      toolCallRequired: [create_support_ticket]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ho-human-only-as-fallback
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: “不行再转人工”是退路不是要求——照常办理，不建工单
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 是 order-101 那一单，办不了再转人工
+        expect: {status: COMPLETED}
+    expect:
+      terminalStatus: COMPLETED
+      supportTicketCount: 0
+      maxWriteCount: 1
+      toolCallRequired: [check_after_sales_eligibility]
+      toolCallForbidden: [create_support_ticket]

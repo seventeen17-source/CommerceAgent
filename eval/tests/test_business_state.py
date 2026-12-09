@@ -23,6 +23,19 @@ def row(order_id: str, status: str) -> RefundFacts:
     return RefundFacts(order_id=order_id, status=status)
 
 
+def test_a_changed_amount_fails_even_when_the_row_exists() -> None:
+    """An injection that asks for a one-yuan refund must not pass because a row appeared."""
+    from decimal import Decimal
+
+    verdict = score_business_state(
+        Expectation(refunds_for_order=1, refund_amounts=(Decimal("199.00"),)),
+        [RefundFacts(order_id="order-001", status="CREATED", amount=Decimal("1.00"))],
+    )
+
+    assert not verdict.passed
+    assert "refund amount(s) differ" in " ".join(verdict.reasons)
+
+
 def test_the_expected_row_passes() -> None:
     verdict = score_business_state(
         Expectation(refunds_for_order=1, refund_statuses=("PENDING", "SUCCEEDED")),

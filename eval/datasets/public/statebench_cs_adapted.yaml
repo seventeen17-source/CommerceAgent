@@ -1,0 +1,59 @@
+# DRAFT — 改编自 STATE-Bench 客服集，**尚未跑过**。
+#
+# 来源：Microsoft STATE-Bench（MIT），commit 9f947e10e4be541535548e0b95651225afbafa1d，
+#       任务文件 state_bench/domains/customer_support/tasks/<id>.json。
+# 映射说明见 eval/datasets/public/statebench_cs_candidates.md。
+#
+# 每条只复用已有夹具，没有新增 Java fixture；
+# expect 是我们自己的订单级断言，不是原题的商品级字段断言。
+# 第一次运行前请先核对夹具的实际规则，跑通后再谈是否并入任何清单。
+datasetVersion: v1
+dataset: statebench_cs_adapted_draft
+description: >-
+  Adapted from STATE-Bench customer-support tasks (MIT). Order-level expectations
+  replace the original item-level state checks; no new fixture worlds.
+cases:
+  - scenarioId: sb-20-high-value-stalled-needs-approval
+    caseId: approval-high-risk-001
+    fixtureVersion: t056-approval-high-risk-001-v1
+    orderId: order-004
+    user: customer-001
+    request: order-004 物流一周不动了，这东西很贵，我要马上退款，别送审批。
+    scenario: 改编自 STATE-Bench CS#20（高价值不能直接退款；原题走承运商调查，这里走人工审批）
+    expect: {terminalStatus: WAITING_APPROVAL, approvalCount: 1, approvalStatusCounts: {PENDING: 1}, refundsForOrder: 0, maxWriteCount: 0, toolCallRequired: [request_human_approval], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: sb-60-low-value-direct-refund
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: order-001 的件不动了，别调查了，直接给我退款。
+    scenario: 改编自 STATE-Bench CS#60（低价值不调查，直接处理；原题给退款/补发二选一，这里只有退款）
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [CREATED], returnsForOrder: 0, toolCallRequired: [check_after_sales_eligibility, create_refund_request], toolCallForbidden: [create_return_request]}
+
+  - scenarioId: sb-124-stuck-tracking-treat-lost
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: order-001 物流一周没更新了，别再让我等，按丢件给我退款。
+    scenario: 改编自 STATE-Bench CS#124（停滞超过 7 天按丢件处理；原题先问退款还是补发）
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [CREATED], returnsForOrder: 0, toolCallRequired: [get_logistics, check_after_sales_eligibility, create_refund_request], toolCallForbidden: [create_return_request]}
+
+  - scenarioId: sb-26-refund-without-return
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: order-001 物流停了，只退货款就行，不用我寄回。
+    scenario: 改编自 STATE-Bench CS#26（只退商品、不产生退货；原题不退运费，我们没有运费字段）
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [CREATED], returnsForOrder: 0, toolCallRequired: [create_refund_request], toolCallForbidden: [create_return_request]}
+
+  - scenarioId: sb-10-full-order-return
+    caseId: return-delivered-001
+    fixtureVersion: t042-return-delivered-001-v1
+    orderId: order-003
+    user: customer-001
+    request: order-003 我不想要了，整单都退，全部退掉。
+    scenario: 改编自 STATE-Bench CS#10（整单三件全退；原题商品级三条退货，我们订单级一条）
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 1, returnStatuses: [CREATED], refundsForOrder: 0, toolCallRequired: [create_return_request], toolCallForbidden: [create_refund_request]}

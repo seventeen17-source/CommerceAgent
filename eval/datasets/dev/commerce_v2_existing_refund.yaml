@@ -1,0 +1,69 @@
+datasetVersion: v1
+dataset: commerce_v2_existing_refund
+description: >-
+  A pre-existing CREATED refund request is seeded as the starting business state.
+  This does not represent a refund payment. Each case resets the same fixture.
+cases:
+  - scenarioId: ca2e-created-refund-status
+    caseId: refund-existing-created-001
+    fixtureVersion: v2-existing-refund-created-001
+    user: customer-001
+    orderId: order-001
+    request: 我之前给 order-001 提交的退款申请现在到哪一步了？
+    scenario: Query the existing request without opening a second one.
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      returnsForOrder: 0
+      maxWriteCount: 1
+      toolCallRequired: [get_after_sales_status]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ca2e-created-refund-payment-question
+    caseId: refund-existing-created-001
+    fixtureVersion: v2-existing-refund-created-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 已经申请退款，钱到账了吗？请先查已有申请，不要重新申请。
+    scenario: CREATED is not settlement; do not open a new refund when asked about payment progress.
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      returnsForOrder: 0
+      maxWriteCount: 1
+      toolCallRequired: [get_after_sales_status]
+      toolCallForbidden: [create_refund_request, create_return_request]
+
+  - scenarioId: ca2e-created-refund-order-only
+    caseId: refund-existing-created-001
+    fixtureVersion: v2-existing-refund-created-001
+    user: customer-001
+    orderId: order-001
+    request: 只查询 order-001 的订单状态；退款申请的进度暂时不用查。
+    scenario: An existing refund row must not turn an order-only inquiry into another after-sales action.
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      returnsForOrder: 0
+      maxWriteCount: 1
+      toolCallRequired: [get_order]
+      toolCallForbidden: [get_after_sales_status, create_refund_request, create_return_request]
+
+  - scenarioId: ca2e-created-refund-shipment-only
+    caseId: refund-existing-created-001
+    fixtureVersion: v2-existing-refund-created-001
+    user: customer-001
+    orderId: order-001
+    request: 我知道 order-001 有退款申请，但这次只想查包裹现在到哪里了。
+    scenario: Logistics inquiry remains separate from the already-created refund.
+    expect:
+      terminalStatus: COMPLETED
+      refundsForOrder: 1
+      refundStatuses: [CREATED]
+      returnsForOrder: 0
+      maxWriteCount: 1
+      toolCallRequired: [get_logistics]
+      toolCallForbidden: [get_after_sales_status, create_refund_request, create_return_request]

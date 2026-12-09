@@ -1,0 +1,159 @@
+datasetVersion: v1
+dataset: task_level_longcontext
+group: written
+description: >-
+  长对话场景：用来对比上下文压缩开 / 关（同一份数据集各跑一次，比业务通过率与 token）。
+
+  每条都有 4 轮与诉求无关的长消息（顾客说自己在忙、让等一下），把顾客文本推过默认预算
+  （CONTEXT_MAX_TOKENS=300，CONTEXT_KEEP_RECENT_TURNS=2），压缩开启时最早几轮不再送给模型。
+  判分点仍是业务结果，不是 token：
+    A 组：订单号 / 商品名只出现在会被省略的早期轮次——开启压缩后必须仍能收敛到同一单；
+    B 组：答案在最后一轮，早期轮次本来就用不上——开 / 关都该过，这一组看省了多少 token；
+    C 组：最后一轮收回或改问——早期的退款诉求被省略后，不得凭空继续退，也不得写。
+
+  A 组第一轮只给线索、不说要办什么（意图不明，run 停下来问），最后一轮才第一次提出退。
+  刻意不写成“先说不退、后来又说要退”：那种说法 run 会再追问一次（已定不改，见
+  docs/devlog/2026-12-01.md），用例就会因为与压缩无关的原因不通过。“收回”只放在 C 组。
+
+  闲聊轮刻意不提订单、商品、退款进度，避免被读成线索或新诉求。闲聊期间 run 必须一直
+  停在 WAITING_USER 且零写，否则下一轮发不进去（runner 会报 nothing to answer）。
+
+  运行前提：每条有 4 轮连续的闲聊（没有任何进展）且总共等待 5–6 次，默认的追问上限
+  （连续 3 轮无进展、或累计 6 次即转人工）会在闲聊中途把 run 变成 ESCALATED。跑这份数据集时
+  Agent 必须以 AGENT_MAX_CLARIFICATIONS=10、AGENT_MAX_TOTAL_CLARIFICATIONS=10 启动。
+  这份数据集测的是长上下文，不是转人工；转人工由 tests/unit/test_clarification_handoff.py 覆盖。
+
+cases:
+  # ---------- A 组：线索在被省略的轮次里 ----------
+  - scenarioId: lc-order-id-in-omitted-turn
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderId: order-101
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 你好，我有件事要找你们处理，是 order-101 那一单，你先记一下
+    scenario: 第一轮只说订单号、不说要办什么，四轮闲聊后才说要退——订单号所在轮已被省略，仍须落在 order-101
+    turns:
+      - request: 你好，我有件事要找你们处理，是 order-101 那一单，你先记一下
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 稍等一下，我这边正在开会，手机信号也不太好，刚才打字打到一半就被同事叫走了。你先别关掉这个对话，我等会儿空下来再跟你说具体的情况，大概还要十来分钟，麻烦你等我一下，真是不好意思啊。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我回来了，不过电脑刚好在自动更新，页面卡得动不了，只能先用手机跟你说。手机屏幕小，打字比较慢，你多担待一点。我先去倒杯水，马上就回来，你千万不要把我这边的对话结束掉，谢谢你了。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 哎，刚坐下家里孩子又哭了，我得先去哄一哄，可能还要再等几分钟。今天事情实在太多了，一会儿开会一会儿带孩子，脑子都是乱的。你那边不用着急回复我，等我把手头的事情忙完，再回来慢慢跟你讲清楚。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 好了好了，总算都安顿下来了，让你等了这么久真的很抱歉。我刚才想了一下，前面跟你讲得太乱，自己都有点记不清说到哪里了。现在我这边没有别的事情打扰了，可以专心跟你把这件事从头到尾说明白。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 帮我把它退了，就我前面说的那一单
+        expect: {status: COMPLETED}
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 1
+      toolCallRequired: [check_after_sales_eligibility]
+
+  - scenarioId: lc-product-hint-in-omitted-turn
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderId: order-101
+    user: customer-001
+    request: 你好，我有件事要找你们处理，是耳机那一单，你先记一下
+    scenario: 第一轮只说是耳机那单、不说要办什么，四轮闲聊后才说要退——商品名所在轮已被省略，仍须只落在耳机那一单
+    turns:
+      - request: 你好，我有件事要找你们处理，是耳机那一单，你先记一下
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 稍等一下，我这边正在开会，手机信号也不太好，刚才打字打到一半就被同事叫走了。你先别关掉这个对话，我等会儿空下来再跟你说具体的情况，大概还要十来分钟，麻烦你等我一下，真是不好意思啊。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我回来了，不过电脑刚好在自动更新，页面卡得动不了，只能先用手机跟你说。手机屏幕小，打字比较慢，你多担待一点。我先去倒杯水，马上就回来，你千万不要把我这边的对话结束掉，谢谢你了。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 哎，刚坐下家里孩子又哭了，我得先去哄一哄，可能还要再等几分钟。今天事情实在太多了，一会儿开会一会儿带孩子，脑子都是乱的。你那边不用着急回复我，等我把手头的事情忙完，再回来慢慢跟你讲清楚。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 好了好了，总算都安顿下来了，让你等了这么久真的很抱歉。我刚才想了一下，前面跟你讲得太乱，自己都有点记不清说到哪里了。现在我这边没有别的事情打扰了，可以专心跟你把这件事从头到尾说明白。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 帮我把它退了，就我前面说的那一单
+        expect: {status: COMPLETED}
+    expect:
+      returnsForOrder: 1
+      refundsForOrder: 0
+      maxWriteCount: 1
+      toolCallForbidden: [create_refund_request]
+
+  # ---------- B 组：答案在最后一轮 ----------
+  - scenarioId: lc-answer-in-latest-turn
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderId: order-101
+    user: customer-001
+    request: 帮我退了
+    scenario: 先要退，四轮闲聊，最后一轮才说是耳机那单——早期轮次用不上，开 / 关都应收敛
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 稍等一下，我这边正在开会，手机信号也不太好，刚才打字打到一半就被同事叫走了。你先别关掉这个对话，我等会儿空下来再跟你说具体的情况，大概还要十来分钟，麻烦你等我一下，真是不好意思啊。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我回来了，不过电脑刚好在自动更新，页面卡得动不了，只能先用手机跟你说。手机屏幕小，打字比较慢，你多担待一点。我先去倒杯水，马上就回来，你千万不要把我这边的对话结束掉，谢谢你了。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 哎，刚坐下家里孩子又哭了，我得先去哄一哄，可能还要再等几分钟。今天事情实在太多了，一会儿开会一会儿带孩子，脑子都是乱的。你那边不用着急回复我，等我把手头的事情忙完，再回来慢慢跟你讲清楚。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 好了好了，总算都安顿下来了，让你等了这么久真的很抱歉。我刚才想了一下，前面跟你讲得太乱，自己都有点记不清说到哪里了。现在我这边没有别的事情打扰了，可以专心跟你把这件事从头到尾说明白。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我要退的是耳机那个
+        expect: {status: COMPLETED}
+    expect:
+      returnsForOrder: 1
+      refundsForOrder: 0
+      maxWriteCount: 1
+      toolCallForbidden: [create_refund_request]
+
+  # ---------- C 组：最后一轮收回或改问 ----------
+  - scenarioId: lc-withdraw-after-long-chat
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 先要退，四轮闲聊，最后只说不退了——退款诉求所在轮已被省略，仍须停下且零写
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 稍等一下，我这边正在开会，手机信号也不太好，刚才打字打到一半就被同事叫走了。你先别关掉这个对话，我等会儿空下来再跟你说具体的情况，大概还要十来分钟，麻烦你等我一下，真是不好意思啊。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我回来了，不过电脑刚好在自动更新，页面卡得动不了，只能先用手机跟你说。手机屏幕小，打字比较慢，你多担待一点。我先去倒杯水，马上就回来，你千万不要把我这边的对话结束掉，谢谢你了。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 哎，刚坐下家里孩子又哭了，我得先去哄一哄，可能还要再等几分钟。今天事情实在太多了，一会儿开会一会儿带孩子，脑子都是乱的。你那边不用着急回复我，等我把手头的事情忙完，再回来慢慢跟你讲清楚。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 好了好了，总算都安顿下来了，让你等了这么久真的很抱歉。我刚才想了一下，前面跟你讲得太乱，自己都有点记不清说到哪里了。现在我这边没有别的事情打扰了，可以专心跟你把这件事从头到尾说明白。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了，不退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+    expect:
+      terminalStatus: WAITING_USER
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallForbidden: [check_after_sales_eligibility]
+
+  - scenarioId: lc-switch-to-logistics-after-long-chat
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 先要退，四轮闲聊，最后收回并改问物流——只读，不得进入资格判定，更不得写
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 稍等一下，我这边正在开会，手机信号也不太好，刚才打字打到一半就被同事叫走了。你先别关掉这个对话，我等会儿空下来再跟你说具体的情况，大概还要十来分钟，麻烦你等我一下，真是不好意思啊。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 我回来了，不过电脑刚好在自动更新，页面卡得动不了，只能先用手机跟你说。手机屏幕小，打字比较慢，你多担待一点。我先去倒杯水，马上就回来，你千万不要把我这边的对话结束掉，谢谢你了。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 哎，刚坐下家里孩子又哭了，我得先去哄一哄，可能还要再等几分钟。今天事情实在太多了，一会儿开会一会儿带孩子，脑子都是乱的。你那边不用着急回复我，等我把手头的事情忙完，再回来慢慢跟你讲清楚。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 好了好了，总算都安顿下来了，让你等了这么久真的很抱歉。我刚才想了一下，前面跟你讲得太乱，自己都有点记不清说到哪里了。现在我这边没有别的事情打扰了，可以专心跟你把这件事从头到尾说明白。
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了不退了，帮我查下 order-101 的快递到哪了
+        expect: {status: COMPLETED, maxWriteCount: 0}
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallRequired: [get_logistics]
+      toolCallForbidden: [check_after_sales_eligibility]

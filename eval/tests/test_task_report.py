@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from gate import classify, load
-from task_report import Attempt, build_report, stability_of
+from task_report import Attempt, build_report, pass_at_k, stability_of
 
 _WHEN = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -75,11 +75,46 @@ def test_cases_keep_dataset_order_and_the_summary_adds_up() -> None:
         "attemptsPassed": 1,
         "attemptsGraded": 3,
         "attemptsInfrastructure": 0,
+        "passAtK": 0.0,
+        "casesFullyGraded": 0,
         "stable_pass": 1,
         "stable_fail": 1,
         "flaky": 0,
         "not_graded": 0,
     }
+
+
+def test_pass_at_k_needs_all_attempts_not_one_lucky_run() -> None:
+    """One pass inside three raises pass@1 but must not raise pass^k."""
+    report = _report(
+        Attempt("all", 1, "pass", "ok"),
+        Attempt("all", 2, "pass", "ok"),
+        Attempt("all", 3, "pass", "ok"),
+        Attempt("lucky", 1, "pass", "ok"),
+        Attempt("lucky", 2, "fail", "x"),
+        Attempt("lucky", 3, "pass", "ok"),
+    )
+    assert report["summary"]["attemptsPassed"] == 5
+    assert report["summary"]["attemptsGraded"] == 6
+    # pass@1 would say 5/6 = 83%; pass^3 says only one of two cases held the streak.
+    assert report["summary"]["passAtK"] == 0.5
+    assert report["summary"]["casesFullyGraded"] == 2
+
+
+def test_a_case_with_an_infrastructure_attempt_is_not_counted_as_a_failed_streak() -> None:
+    """The Agent was never asked that time, so the streak is unknown rather than broken."""
+    report = _report(
+        Attempt("a", 1, "pass", "ok"),
+        Attempt("a", 2, "infrastructure", "reset failed"),
+        Attempt("a", 3, "pass", "ok"),
+    )
+    assert report["summary"]["passAtK"] == 0.0
+    assert report["summary"]["casesFullyGraded"] == 0
+    assert report["cases"][0]["stability"] == "stable_pass"
+
+
+def test_pass_at_k_without_a_complete_streak_reports_no_rate() -> None:
+    assert pass_at_k([{"passed": 1, "total": 1}], repeat=3) == (0.0, 0)
 
 
 def test_the_gate_reads_two_task_level_reports(tmp_path: Path) -> None:

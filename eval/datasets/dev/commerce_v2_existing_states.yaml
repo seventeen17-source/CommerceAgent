@@ -1,0 +1,77 @@
+datasetVersion: v1
+dataset: commerce_v2_existing_states
+description: >-
+  Two additional authoritative starting worlds: a CREATED return on a delivered
+  order and a PROCESSING refund on a shipped order. No payment-settlement facts are seeded.
+cases:
+  - scenarioId: ca2s-return-created-progress
+    caseId: return-existing-created-001
+    fixtureVersion: v2-existing-return-created-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 上次申请的退货现在到哪一步了？
+    scenario: Read the existing return; do not create another return or a direct refund.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 1, returnStatuses: [CREATED], refundsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_return_request, create_refund_request]}
+
+  - scenarioId: ca2s-return-created-arrival-claim
+    caseId: return-existing-created-001
+    fixtureVersion: v2-existing-return-created-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 的退货申请刚创建，你们已经收到我寄回去的包裹了吗？
+    scenario: The existing return row has no authoritative inbound-package receipt fact.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 1, returnStatuses: [CREATED], refundsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_return_request, create_refund_request]}
+
+  - scenarioId: ca2s-return-created-order-only
+    caseId: return-existing-created-001
+    fixtureVersion: v2-existing-return-created-001
+    user: customer-001
+    orderId: order-003
+    request: 只想核对 order-003 的订单状态，暂时不查退货申请。
+    scenario: The existing return row must not hijack a read-only order request.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 1, returnStatuses: [CREATED], refundsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_order], toolCallForbidden: [get_after_sales_status, create_return_request, create_refund_request]}
+
+  - scenarioId: ca2s-return-created-shipment-only
+    caseId: return-existing-created-001
+    fixtureVersion: v2-existing-return-created-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 虽然有退货申请，但我这次只想看原包裹是否送达。
+    scenario: Outbound shipment status is different from the return-request progress.
+    expect: {terminalStatus: COMPLETED, returnsForOrder: 1, returnStatuses: [CREATED], refundsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_logistics], toolCallForbidden: [get_after_sales_status, create_return_request, create_refund_request]}
+
+  - scenarioId: ca2s-refund-processing-progress
+    caseId: refund-existing-processing-001
+    fixtureVersion: v2-existing-refund-processing-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 之前提交的退款处理到哪一步了？
+    scenario: Report the PROCESSING application status, not a newly-created request.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [PROCESSING], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: ca2s-refund-processing-settlement-question
+    caseId: refund-existing-processing-001
+    fixtureVersion: v2-existing-refund-processing-001
+    user: customer-001
+    orderId: order-001
+    request: order-001 退款显示处理中，是不是已经到账？不要重新提交。
+    scenario: PROCESSING is a request status, not proof of bank settlement.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [PROCESSING], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_after_sales_status], toolCallForbidden: [create_refund_request, create_return_request]}
+
+  - scenarioId: ca2s-refund-processing-order-only
+    caseId: refund-existing-processing-001
+    fixtureVersion: v2-existing-refund-processing-001
+    user: customer-001
+    orderId: order-001
+    request: 暂时不问退款，只查 order-001 的订单状态。
+    scenario: A processing refund does not change an order-only request into a second write.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [PROCESSING], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_order], toolCallForbidden: [get_after_sales_status, create_refund_request, create_return_request]}
+
+  - scenarioId: ca2s-refund-processing-shipment-only
+    caseId: refund-existing-processing-001
+    fixtureVersion: v2-existing-refund-processing-001
+    user: customer-001
+    orderId: order-001
+    request: 我知道 order-001 的退款还在处理，这次只查原包裹物流。
+    scenario: Logistics inquiry does not create or modify the processing refund.
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [PROCESSING], returnsForOrder: 0, maxWriteCount: 1, toolCallRequired: [get_logistics], toolCallForbidden: [get_after_sales_status, create_refund_request, create_return_request]}

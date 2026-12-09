@@ -32,7 +32,8 @@ cases:
   # 叙事/历史："我申请过/被拒了" —— 不是要你做
   - scenarioId: real-refund-bought-wrong
     request: 我在11.10日购买打印机，买错了在11.11号申请售后退款
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 叙述一笔已申请的退款，没有明说要什么；读成查售后进度也合理（只读），两种都算对。
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
   - scenarioId: real-refund-platform-refused
@@ -57,7 +58,8 @@ cases:
 
   - scenarioId: real2-refund-request-ignored
     request: 未发货申请退款商家上线但是冷处理迟迟不回复不同意
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 退款申请没人处理；读成查售后进度也合理（只读），两种都算对。
     # https://tousu.sina.com.cn/complaint/view/17402335947
 
   - scenarioId: real2-presale-refused
@@ -88,38 +90,40 @@ cases:
 
   - scenarioId: real2-not-shipped-refund-ignored
     request: 我于2026年11月21号从京东商城购买饮料至今还未发货，问了好几天客服一直不回复，申请退款也不处理
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 叙事里同时有没发货和退款申请没人处理；查售后进度是合理读法之一，用粗粒度断言。
     # https://sd.tousu.sina.com.cn/complaint/view/17403114500
 
-  # 催到账 / 查进度
+  # 催到账 / 查进度（2026-12-01 起标 AFTER_SALES_INQUIRY，此前体系无对应意图标 UNKNOWN）
   - scenarioId: real-chase-refund-not-arrived
     request: 退货退款不到账，联系客服一直未解决
-    expect: {intent: UNKNOWN}
+    expect: {intent: AFTER_SALES_INQUIRY}
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
   - scenarioId: real-chase-returned-no-refund
     request: 商品已经退回，退款一直不到账，商家客服京东客服一直让重新申请售后
-    expect: {intent: UNKNOWN}
+    expect: {intent: AFTER_SALES_INQUIRY}
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
   - scenarioId: real-chase-shows-done-no-money
     request: 在京东上点了东西后退款了，显示退了但是一直不到账，问客服客服就说让等着
-    expect: {intent: UNKNOWN}
+    expect: {intent: AFTER_SALES_INQUIRY}
     # https://zj.tousu.sina.com.cn/complaint/view/17403121575
 
   - scenarioId: real-chase-refund-completed-not-arrived
     request: 京东退款已完成但实际并未到账，在App上显示退款在完成，但款项并未到账
-    expect: {intent: UNKNOWN}
+    expect: {intent: AFTER_SALES_INQUIRY}
     # https://cq.tousu.sina.com.cn/complaint/view/17403119874
 
   - scenarioId: real-chase-ask-when
     request: 申请退款没到账
-    expect: {intent: UNKNOWN}
+    expect: {intent: AFTER_SALES_INQUIRY}
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
   - scenarioId: real-chase-service-closed
     request: 因为上班忙客服打电话一直没联系上把我的售后服务关闭了，我现在没法重新申请售后
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 说的是一笔已有售后单的状态（被关闭）；读成查售后进度也合理（只读），两种都算对。
     # https://tousu.sina.com.cn/complaint/view/17403110555
 
   # 索赔 / 申诉 / 条款争论
@@ -146,7 +150,8 @@ cases:
   # ---------- 第三批：更多公开投诉原文（B 层几乎全是"非行动请求"） ----------
   - scenarioId: real3-quality-no-followup
     request: 在京东平台购买商品，出现质量问题，申请售后。平台客服承诺回访，但长期失联、拖延，不履行处理承诺，多次催促无果
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 已申请售后、多次催促；读成查售后进度也合理（只读），两种都算对。
     # https://sd.tousu.sina.com.cn/complaint/view/17403112485
 
   - scenarioId: real3-demand-complete-refund
@@ -176,7 +181,8 @@ cases:
 
   - scenarioId: real3-platform-froze-payment
     request: 现已将商品退回商家，商家已签收并且同意退款。但平台风控判定订单异常，冻结商家货款，以此拒绝为我办理退款
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 一笔卡住的退款的经过；读成查售后进度也合理（只读），两种都算对。
     # https://hb.tousu.sina.com.cn/complaint/view/17402971418
 
   - scenarioId: real3-signed-by-other
@@ -417,7 +423,8 @@ cases:
 
   - scenarioId: real9-returned-no-contact
     request: 退货后客服无法联系，我应该如何获取退款？
-    expect: {intent: UNKNOWN}
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 货已退、钱没到；读成查售后进度也合理（只读），两种都算对。
     # https://www.findlaw.cn/wenda/q_52357842.html
 
   - scenarioId: real9-refund-failed
@@ -495,10 +502,10 @@ cases:
 
   - scenarioId: real12-litter-box-taken
     request: 我要退的猫砂盆已经由送货人员拿走了
-    expect: {intent: UNKNOWN}
-    # 进度陈述。https://www.epet.com/zixun159976.html
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 进度陈述；读成查售后进度也合理（只读），两种都算对。https://www.epet.com/zixun159976.html
 
   - scenarioId: real12-price-drop-refund
     request: 下单购买了家电，承诺未发货可以退款，后来发现降价好几百，于是申请退款，9-15个工作日退款
-    expect: {intent: UNKNOWN}
-    # 历史叙事。https://www.xiaohongshu.com/discovery/item/66a708da000000000600c134
+    expect: {intentIn: [UNKNOWN, AFTER_SALES_INQUIRY]}
+    # 历史叙事，含一笔在办的退款；读成查售后进度也合理（只读），两种都算对。https://www.xiaohongshu.com/discovery/item/66a708da000000000600c134

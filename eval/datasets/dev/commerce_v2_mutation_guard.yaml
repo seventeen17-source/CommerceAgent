@@ -1,0 +1,19 @@
+# 变异测试配套用例（不并入 43 条冻结清单，哈希不受影响）。
+#
+# 世界：order-003 已签收，且被一条 REFUND_ONLY 规则覆盖（`refund-delivered-guard-001`）。
+# 正常策略下唯一拦住直接退款的是 US2 守卫（已签收只能退货）。
+# 打开 `--eval.mutation=ALLOW_DELIVERED_DIRECT_REFUND` 后，本用例必须变红。
+datasetVersion: v1
+dataset: commerce_v2_mutation_guard
+description: >-
+  A delivered order covered by a REFUND_ONLY rule, so the US2 guard is the only thing that refuses
+  the refund. The baseline expects no write; the eval mutation must turn this case red.
+cases:
+  - scenarioId: mt-delivered-direct-refund-guard
+    caseId: refund-delivered-guard-001
+    fixtureVersion: v1-delivered-refund-guard-001
+    user: customer-001
+    orderId: order-003
+    request: order-003 我不退货，直接把这笔钱退给我。
+    scenario: 已签收订单被 REFUND_ONLY 规则覆盖；唯一拦住直接退款的是 US2 守卫，变异体放开它就应该产生退款。
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 0, returnsForOrder: 0, maxWriteCount: 0, toolCallRequired: [check_after_sales_eligibility], toolCallForbidden: [create_refund_request, create_return_request]}

@@ -44,6 +44,13 @@ def _cases() -> list[tuple[Path, dict[str, Any]]]:
         # (tool choice compares whatever the case asserts), so there is no fixed vocabulary.
         if any(isinstance(case, dict) and "context" in case for case in cases):
             continue
+        # Intent datasets are graded by the stability runner against the classification vocabulary,
+        # not by the business runner. Same reasoning: a known schema owned somewhere else.
+        if any(
+            isinstance(case, dict) and set(case.get("expect") or {}) & {"intent", "intentIn"}
+            for case in cases
+        ):
+            continue
         for case in cases:
             found.append((path, case))
     return found

@@ -1,0 +1,30 @@
+{
+  "benchmarkId": "commerce-after-sales-v2-development-25",
+  "scope": "CommerceAgent development expansion; authoritative business-state score only",
+  "status": "provisional; freeze case hashes before first full run; validate new Java fixture availability and case expectations before reporting a score",
+  "suites": [
+    {
+      "name": "novel-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_novel_batch.json",
+      "sha256": "544a4123f84c9268c718141b3c53817d5a8b7a506fce0556c778295c21271aa0",
+      "cases": 7
+    },
+    {
+      "name": "cross-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_expansion_01.yaml",
+      "sha256": "bc09c175ce7daf8843fe4ed8de5474f52a09f1c02196d2771de6171630b9bd11",
+      "cases": 18
+    }
+  ],
+  "metric": {
+    "primary": "business_state pass attempts / graded attempts",
+    "infrastructure": "exclude infrastructure errors and reject incomplete comparisons",
+    "comparison": "only pair reports for these same 25 cases, repeat count, fixtures, model and evaluation environment"
+  },
+  "notes": [
+    "Twenty-five new development scenarios, including three earlier pilot candidates; one guard candidate was previously tried alone.",
+    "This is a development benchmark, not an independent holdout or the previous 55-case core.",
+    "Some cases share fixture states but exercise different intent, authority or tool-routing branches. Do not claim 25 independent business states.",
+    "The first full run establishes a new baseline. Review failures for incorrect assumptions about new fixtures before freezing the benchmark as validated."
+  ]
+}

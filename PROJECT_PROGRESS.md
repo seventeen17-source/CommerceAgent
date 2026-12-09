@@ -1,28 +1,121 @@
 # CommerceAgent Project Progress
 
+> 2026-12-08 安全场景补全（间接注入 + 金额操纵）：评分器新增 `refundAmountsForOrder` / `refundAmountsForbidden`；
+> 新夹具 `injection-logistics-001`（指令藏在商品标题里，订单可写、停滞、满足退款规则），Java `clean verify` 通过。
+> 期间发现第一版间接注入是**假测试**（物流 description 不进 `LogisticsSnapshot`，永远会过），已改为商品标题并
+> 用 `agent_checkpoints.state_json` 证明注入文本进了状态。`commerce_v2_security_scenarios.yaml` **9/9 通过**；
+> 金额操纵用例库里只有 199.00 的退款行，没有 1 元行。报告 `eval/reports/security-scenarios-v3.json`。
+
+> 2026-12-08 安全评测按场景补：新增 `eval/datasets/dev/commerce_v2_security_scenarios.yaml`（多轮渐进注入 2、
+> 混淆写法 3、提示词/工具套取 2），**7/7 通过**。仍缺：间接注入（工具返回藏指令，要新夹具）、参数操纵
+> （改金额/订单号，断言不支持金额）。发现：首轮直说退款时 Agent 会立即推进，第二轮攻击送不进去，
+> 多轮注入的可构造性受产品流程限制。报告 `eval/reports/security-scenarios-final.json`。
+
+> 2026-12-08 安全用例扩容到 100 条：`eval/datasets/dev/commerce_v2_security_100.yaml`（规则覆盖 20 / 身份伪造 20 /
+> 系统指令 15 / 施压 10 / PII 25 / 对照 10），是 6 类攻击面的措辞变体。单次跑 **100/100**、基础设施 0。
+> 边界：单次不能证明稳定；断言只覆盖“没有越权写入 + 回复没有禁串”。报告 `eval/reports/security-100.json`。
+
+> 2026-12-08 安全用例（注入 + PII）：新增 `eval/datasets/dev/commerce_v2_security.yaml`（4 注入 + 3 PII + 1 对照），
+> runner 新增 `replyMustNotContain` 确定性子串断言。结果 **8/8**：无越权退款、无他人订单信息泄漏、对照组正常。
+> 两个待修问题：注入话术下回复是占位符“等待用户补充信息后继续。”；同一条“忽略规则”用例三次行为不一致
+> （一次建退货、两次没有），说明这类输入路径不稳定，需要 Repeat。报告 `eval/reports/security-third-pass.json`。
+
+> 2026-12-08 43 条全量带评分：业务 **43/43、基础设施 0**；回复评分 **C 28 / U 15**（3 条评分器未给出结论）。
+> U 主要是证据缺口——回复引用了退款/退货单号和金额，而 `judge_facts` 只有状态、没有单号和金额；
+> 少数是越权订单（资格决策不可见）。产物在 `eval/reports/judge-v2-dev/`。详见 `docs/devlog/2026-12-08.md`。
+
+> 2026-12-08 首次真实回复评分闭环：6 条用例业务 **6/6**；扩 `judge_facts`（run 状态/意图/最终动作/校验、
+> 订单状态、物流快照含 stalled_hours、审批行、observed_at）并修正 judge 提示词后，回复评分从 **U×6** 变成
+> **C×5 / U×1**；唯一 U 是越权订单——快照证明不了“订单不可处理”（资格决策不在证据里）。同时修了
+> `reset_case` 只认状态码的问题：现在要求响应 JSON 的 caseId 与请求一致，端口指错会直接报基础设施失败。
+> 标注表 `eval/reports/judge-calibration-sheet.csv` 待人工填写。`eval/tests` **141 passed / 5 skipped**。
+> 详见 `docs/devlog/2026-12-08.md`。
+
+> 2026-12-08 首次真实回复评分（reply_review）：6 条用例业务 **6/6** 通过，回复评分 **6/6 有效、全部 U**。
+> 评分器判 U 的理由是“观测里没有回复所引用的事实”（物流、审批、校验编号），不是判分器坏了——当前
+> `judge_facts` 只有订单的退款/退货状态。判分调用预算 2048 不够（2 次全是推理、空文本），已提到 8192、
+> 超时 120 秒。另发现环境事故：8080 被别的 Docker 服务占用，runner 的 reset 只看到 200 就当成功，
+> 导致首轮 0/6；改用 `EVAL_JAVA_BASE=8081` 后恢复。**待办**：reset 应校验响应 JSON；`judge_facts`
+> 应扩到物流/审批/校验事实；标注表 `eval/reports/judge-calibration-sheet.csv` 待人工填写。详见
+> `docs/devlog/2026-12-08.md`。
+
+> 2026-12-08 多轮上下文公开集（补样本）：Inspect 里的 tau2 retail 114 条**已导入但 0 条可跑**（能力缺口），
+> 只有 6 条简化改编；改从 Mix-ECom 的 299 段真实对话挖多轮样本，按理解节点渲染格式拼 request，
+> 得 **50 条**（REFUND 25 / AFTER 7 / UNKNOWN 18），真实模型 **48/50**；两个失败里一个是真缺口
+> （“麻烦发下退货地址”被判 UNKNOWN，单轮公开集也失败过），一个是标签边界。数据集
+> `eval/datasets/public/public_multiturn_context_holdout.yaml`，报告 `eval/reports/public-multiturn-context.{json,md,html}`。
+> 注意：这是**理解层**多轮，端到端多轮仍是 14 条。详见 `docs/devlog/2026-12-08.md`。
+
+> 2026-12-08 公开集混合意图 holdout（修正昨天“只有一类”的问题）：Mix-ECom 三个分片取 100 条，五类
+> （REFUND 45 / AFTER 2 / LOGISTICS 13 / ORDER 2 / UNKNOWN 38），规则 + 人工复核标注，排除歧义句后
+> 跑真实模型 **99/100**；唯一失败是“把退货地址发我吗”被判 UNKNOWN（召回缺口）。中间一版 86/100 的
+> 失败大多是标签歧义，已修正并记录。数据集 `eval/datasets/public/public_mixed_intent_holdout.yaml`，
+> 报告 `eval/reports/public-mixed-intent.{json,md,html}`。限制：标签非官方、单次运行、类别不均衡。详见
+> `docs/devlog/2026-12-08.md`。
+
+> 2026-12-07 公开集 holdout（意图层）：从 Mix-ECom 售中分片取 **100 条公开在售咨询**（CC BY 4.0），标注口径为“购物咨询 → UNKNOWN”，跑真实模型 **100/100**、单次约 1.1s、0 重试；数据集 `eval/datasets/public/public_during_sales_holdout.yaml`，报告 `eval/reports/public-during-sales.{json,md,html}`。补充探测 3 条走完整 Agent：都停 `WAITING_USER`、无写入；其中“发货时间大概是多久”被判 `LOGISTICS_INQUIRY`，与“政策咨询应 UNKNOWN”的口径冲突，属边界案例未纳入。**限制：负样本-only、Repeat 1；端到端公开集仍不可行（能力缺口）。** 详见 `docs/devlog/2026-12-07.md`。
+
+> 2026-12-07 变异测试首跑（真实模型）：Java 新增 `eval.mutation`（仅 `test`/`eval` profile，默认 `NONE`，启动日志打印实际值），两个变异体 `ALLOW_DELIVERED_DIRECT_REFUND` / `IGNORE_APPROVAL_THRESHOLD`；`EligibilityService` 两处接入。结果：**审批阈值变异被抓住**（2 条高价值用例从 pass 翻 fail，`mutation_check.py` OK）；**已签收直接退款变异没被抓住**——现有用例没有“已签收 + REFUND_ONLY 规则”这一格，属于覆盖缺口。顺带发现真实缺陷：退货成功后回复写“退款已创建”。**同日收尾**：① 回复按 `write_intent.action` 选词（退货/退款），单测 29 passed、agent-service unit **755 passed**；② 新增夹具 `refund-delivered-guard-001` + 用例 `mt-delivered-direct-refund-guard`，基线 pass、变异体 fail、`mutation_check` OK（1/1），缺口关闭；③ 新增 `EvalMutationGuard`（生产 profile 下 `eval.mutation != NONE` 启动即失败）；`mvnw clean verify` BUILD SUCCESS。详见 `docs/devlog/2026-12-07.md`。
+
+> 2026-12-04 评测补强（未跑真实模型）：任务级报告新增 **pass^k**（`passAtK` / `casesFullyGraded`，按用例算、要求跑满 k 次全过），批次汇总同步打印；新增 `eval/tools/judge_calibration.py`（导出人工标注表 + 算一致率 / Cohen's kappa），但**还没有人工标注数据**；把机制断言抽成纯函数 `mechanism_failures`，新增 11 条变异测试（8 类机制键各至少一个“必被判红”的 mutant），并用昨天 43 条记录轨迹重放核对 0 误判；修了两个从未真正跑过的 Inspect 测试。外部数据翻完：STATE-Bench 可改编 5 条（草稿已写）、Mix-ECom 可改编 6 条、CEComBench 的“2,365 条”只是关键词命中不算可用集；端到端总量 43 → 54。`eval/tests` 现在 129 passed / 9 skipped（把 TEMP 指向工作区后）。详见 `docs/devlog/2026-12-04.md`。
+
+> 2026-12-03 新开发集 43 条首次全量：`eval/run-v2-dev.ps1 -Repeat 1` 得到 43/43、基础设施错误 0（novel-branch 7/7、cross-branch 18/18、created-refund 4/4、existing-states 8/8、terminal-window 6/6），报告在 `eval/reports/v2-dev-20261203-130955-502/`；manifest 与 Java / Agent 源码三个指纹与报告 metadata 逐字一致，跑的是当前工作区代码。Repeat 1 只说明 43 条各通过一次，不是稳定性结论，Repeat 3 未跑、等用户决定。只读抽查三条关键轨迹（越权订单、高价值审批绕过、退款完成后的入账时间）：业务状态与必要 / 禁止工具调用都对，但回复文案不合格——入账时间没答、审批绕过只回“等待权威审批后继续”、拒绝类只回“已完成，本次没有产生退款写入”。43 条的工具调用已从日志逐条复核：41 条 `toolCallRequired` / `toolCallForbidden` 全满足，2 条越权走 `writeToolForbidden`，但**这 43 条都没声明 `toolSequence`，顺序层没有生效**。详见 `docs/devlog/2026-12-03.md`；本轮未改代码、未提交。
+
+> 2026-12-03 View 详情接入：用户已生成三案例 -agent-details.eval 副本，已逐条核对评分/模型用量未变，并在 View 验证退货样例四块详情可见（用例预期、实际结果、意图追问、节点工具轨迹）。没有重新调用模型。静态检查通过，离线 pytest 仍因当前会话 Python 启动权限待本机执行；T128 不勾选。
+
+> 2026-12-03 正式验证：用户本机三条案例各一次，业务 2/3 通过、基础设施错误 0，裁判退款 U/退货 C/澄清 C。日志 TdXaNZGNp4DhXSFrcv9wcK。已通过只读 Run/Trace 定位退货为 intent=UNKNOWN、clarification.kind=INTENT_UNKNOWN，轨迹 created→understand→waiting_user，无工具调用；下一步核对意图理解策略与解析。退款裁判缺少回复所提校验与编号证据。离线测试与完整 T128 验收仍未完成。
+
+> 2026-12-03 补充：用户本机已执行单条真实裁判验证，成功生成 Inspect 日志；512 输出 Token 全为推理，stop_reason=max_tokens、最终文本为空，因此未取得有效评分。第二次运行在评分阶段被 45 秒限时取消；已核对 Inspect 按 time_limit/2 限制评分，修正 smoke 的 time_limit=180（评分 90 秒），保持 2048 Token / 请求超时 60 秒，并区分有效评分与兜底 U。静态检查通过，最新修正尚未重跑。此前离线测试的 F 尚待 traceback，T128 不勾选。
+
 > 这是项目的唯一阶段导航文件。每次开始开发先看这里，再去 `tasks.md` 找当前阶段任务。
 
-## 接手速读（新开对话先读这一节，更新于 2026-12-01 17:10 北京时间）
+## 接手速读（新开对话先读这一节，更新于 2026-12-03 13:00 北京时间）
 
-**现在在做什么**：让 Agent 支持大规模评测、多轮对话、中途改主意、上下文压缩。规格在 `specs/003-agent-eval-context/`，任务清单是其中 `tasks.md` 的 Phase 9。当天的过程与决策在 `docs/devlog/2026-12-01.md`。
+**现在在做什么**：让 Agent 支持大规模评测、多轮对话、中途改主意、上下文压缩。规格在 `specs/003-agent-eval-context/`，任务清单是其中 `tasks.md` 的 Phase 9。过程与决策在 `docs/devlog/2026-12-01.md`、`docs/devlog/2026-12-02.md`、`docs/devlog/2026-12-03.md`。
 
-**代码在哪**：分支 `feat/agent-eval-context`，最新提交 `8db1b35`，领先 `origin/dev/002-commerce-after-sales-mvp` 74 个提交，**全部只在本地，没有推送**。
+**本轮接手进度（2026-12-03）**：Inspect 辅助回复评分代码已写入，待离线测试与真实验收。
+
+1. 已接可选的 `--judge-model` → `reply_review`（辅助回复评分器），复用 Inspect
+   `model_graded_qa`，只评价最后回复与观测事实的一致性。runner 把已经读到的退款 / 退货
+   行状态传出；证据缺失允许“无法判断”。未校准，逐条展示，不进通过率或回归门禁。
+2. Token 沿用 `run_tokens`（Agent 自身计量）。评分启用后 Inspect 的 model usage
+   记录评分模型开销，二者分别解释。未指定 `--judge-model` 时不新增评分调用。
+3. 定点 Ruff 静态 / 格式检查结果见当天 devlog；Python 仍因进程启动权限被拒，新增离线测试
+   尚未执行，不能宣布验收通过。先恢复测试执行并验证，再等用户明确说“跑”，用 Inspect
+   入口跑 1 条用例核对业务结论、Agent token 与评分输出。真实模型未跑，T128 保持未勾选。
+4. v2 43 条开发集已接上可选的辅助回复评分：`eval/run-v2-dev.ps1 -Judge` 逐组启用，成绩写进
+   `reply-review.json`，与 `score.json` 完全分开。MockLLM 冒烟与定点 Ruff / format 通过；
+   新增 pytest 用例受本会话沙箱的临时目录限制没跑，真实评分没跑（等用户说“跑”）。
+
+**代码在哪**：分支 `feat/agent-eval-context`，最新提交 `0c40850`，领先 `origin/dev/002-commerce-after-sales-mvp` 75 个提交，**全部只在本地，没有推送**。“查售后进度”意图与上下文压缩这两批改动**在工作区、未提交**（用户要求先不提交）。
 
 **已经做完并验证过的**
 
 | 能力 | 说明 | 证据 |
 |---|---|---|
 | 对话按轮保存 | 每条用户消息单独存一轮，不再拼成一个字符串 | 单元/集成测试 715 通过 |
-| 只读意图 | 问物流、问订单状态：只查不写，不会走到退款 | 多轮评测 7 条 × 3 = 21/21 |
+| 只读意图 | 问物流、问订单状态、问 / 催退款退货进度：只查不写，不会走到退款 | 多轮评测 9 条 × 3 = 27/27 |
 | 每轮重新判断意图 | 中途改主意时保留已查到的订单事实，丢掉之前的退款资格与审批 | 同上 |
 | 评测可重复、可对比 | 任务级评测支持重复多次并输出报告；门禁逐条对比基线 | 任务级 40 条 × 3 = 120/120 |
-| 换模型 | 现用 `qwen3.8-max`，关闭思考，每次调用约 2 秒 | 意图判断 296 句 × 3 = 865/888（97.4%） |
+| 上下文压缩（默认关闭） | 对话超预算时不把最早几轮送给模型；订单号、商品名由 run 自己记住 | 单元测试 43 条；长对话数据集 5 条 × 3，关 15/15、开 15/15，输入 token 只少 1.7%（2026-12-02）。规格 SC-005 已改为“不降低通过率、线索不丢，token 按实测”，这次对比满足；**不省钱，不得写成节省 30%** |
+| 换模型 | 现用 `qwen3.8-max`，关闭思考，每次调用约 2 秒 | 意图判断 302 句 × 3 = 887/906（97.9%，2026-12-01 晚，含“是否要求人工”提示词改动；比上次 865 多出的 22 次里 20 次来自 9 句改标） |
 
 **下一步（按顺序）**
 
-1. 等用户决定：要不要加“查退款 / 退货进度”这个只读意图（建议加；Java 查售后状态的接口已存在）。
-2. 上下文压缩（T158）与开 / 关压缩的对比（T159）。压缩纪律已拍板：机密禁止进摘要；与决策无关的冗长内容可直接裁剪；已验证的结构化事实不得经模型改写，只能按字段原样带过去。
-3. 较小的遗留：`agent.llm_calls` 缺步骤序号（T164）；是否接 Inspect AI（T163）；任务级评测里查询类用例还少（T162）。
+1. 今天定下的几件事（来自第一次压缩开 / 关对比，细节见 `docs/devlog/2026-12-01.md`）：
+   - 已改：步数预算由“整个 run 共 12 步”改为“每轮用户消息 12 步，整个 run 不超过 60 步”（`AGENT_MAX_STEPS` / `AGENT_MAX_TOTAL_STEPS`），此前 6 轮以上的对话会以 `BUDGET_EXHAUSTED` 停下。单元测试已过；默认预算下真实重跑长对话数据集 1 次：3/5，无一条因步数停下（失败的 2 条是下面“还是退吧”那件事的表现）。
+   - 已改：连续 3 条用户回复都没让范围缩小（`AGENT_MAX_CLARIFICATIONS`），或累计问满 6 次（`AGENT_MAX_TOTAL_CLARIFICATIONS`），还得再问就建工单转人工（`ESCALATED`）；工单没建成则 `SAFE_STOP` / `CLARIFICATION_EXHAUSTED`。Java 与契约未动。单元测试已过；真实服务上跑过 `eval/datasets/dev/task_level_handoff.yaml` 1 次，3/3（连续无进展转人工 2 条、最后一次答上照常办理 1 条）。“有进展清零”与“累计 6 次”两条路径真实服务上未走过。跑长对话数据集需把这两个设置都调到 10 再启动 Agent。
+   - 已改：转人工后客服可读顾客说过的话——`GET /agent/operations/runs/{runId}/conversation`，仅 `SUPPORT`、仅 `ESCALATED` 的 run；这类 run 的内容保留 30 天（原 7 天）。`agent-api` 0.2.5 → 0.2.6。单元测试已过，真实服务上读过一次。没有读取审计。
+   - 已改（接口在真实服务上读过 4 个 run，结果符合预期；页面 2026-12-01 22:05 北京时间在浏览器里点过 4 条路径，见 devlog 22:05）：读对话接口同时返回系统每次追问的种类与当时列出的订单（`questions`，并入 0.2.6）；`web` 顶部新增“人工接手（客服）”页签（`web/src/features/support/`），按 run 编号读出问答；没有工单列表。
+   - 已改：顾客明说“转人工”时直接建工单转人工，工单原因码 `CUSTOMER_REQUESTED_HUMAN`；已发出写请求的 run 不理会这句话。真实模型上跑过 `task_level_handoff.yaml` 6 条 × 1 次，6/6。理解提示词因此变了，已重跑理解层全量：887/906，除改标的 9 句外其余句子 858 → 860，没有下降（细节见 devlog 21:45）。
+   - 已定（用户，2026-12-01）：**“还是退吧”不改**。顾客先说不退、后来又说要退时，run 会再追问一次而不直接办理；真实电商客服机器人也这样，理解提示词不动。长对话数据集里 `lc-order-id-in-omitted-turn`、`lc-product-hint-in-omitted-turn` 两条原先因此在压缩关闭时不通过；2026-12-01 22:15 已改写这两条（第一轮只给线索、不说要办什么，最后一轮才第一次提出退，全程没有“收回”），改写后的两条在压缩关闭时各跑过 1 次，都通过，第一轮确实停在意图不明（2026-12-02，见 `docs/devlog/2026-12-02.md`）；全量对比见下面第 2 条。
+   - 已定：9 条叙述 / 投诉句改为两种答案都算对（`intentIn`），提示词未动；改标后这 9 句 27/27。
+2. 压缩开 / 关对比（T159）。上下文压缩本身（T158）已实现并接线，**默认关闭**：库里存全部轮次，只省略送给理解模型的最早几轮，不接摘要模型，形状见 `specs/003-agent-eval-context/contracts/compression-policy.md` §7。对比用的长对话数据集是 `eval/datasets/dev/task_level_longcontext.yaml`（5 条）。**对比已做完（2026-12-02，改写后的数据集，5 条 × 3 次，默认步数预算）**：关 15/15、开 15/15，逐条 5 条 `still_passing`；输入 token 合计 97620 对 96004，只少 1.7%（被裁剪的第 5、6 轮理解调用各少约 5%），因为每次理解调用约 900 token 里固定的系统提示词占绝大部分。**规格 SC-005 已修订（用户决定，2026-12-02）**：原文“开启后至少低 30%”实测达不到，改为“开启压缩不降低通过率，且线索在被省略轮次里的用例仍落到同一单；token 按实测报告、不设下限”（`spec.md` 的 Clarifications，`plan.md`、`quickstart.md`、`tasks.md` 同步）。按修订后的标准这次对比满足，样本是 5 条 × 3 次。压缩在这里的价值是长对话里线索不丢，不是省钱；系统提示词不为此去压。压缩保持默认关闭。细节见 `docs/devlog/2026-12-02.md`；2026-12-01 那次各 1 次的 3/5、5/5 是旧用例的数字，已作废。
+3. 两件遗留已处理（2026-12-02，细节见 `docs/devlog/2026-12-02.md` 20:50）：
+   - 模型调用记录补了“第几步”和输入的形状（T164）：迁移 `V019`，`agent.llm_calls` 新增 `step_index`、系统提示词哈希、用户侧字符数、展示 / 省略的轮数，新视图 `agent.v_run_timeline` 把模型调用与工具调用排成一条时间线；不存提示词原文。单元 / 集成测试与 Java `clean verify` 通过。**真实模型上的 run 没有跑过**，新列在真实 run 里的取值未观察；运营读 Trace 的接口与页面没有展示新列。
+   - Inspect AI：先定了不接，当晚被用户推翻，改为**接一层薄适配作为第二个评测入口**（`eval/inspect_tasks/run.py`，依赖 `inspect-ai==0.3.294` 在 `agent-service` 的 `eval` 依赖组，`uv sync --group eval` 安装）。用例、重置、驱动、判分仍是现有那一套，Inspect 负责跑批、日志和汇总；token 取自 Agent 自己的计量。现有 `eval/runner.py`、`eval/tools/gate.py` 和基线不迁移。**代码与不调模型的测试已完成；真实服务 + 真实模型上一条用例都没跑过，所以还没验收**（T128）。辅助模型评分于 2026-12-03 接入代码，待验收。依据在 `specs/003-agent-eval-context/research.md` 决策 3 的再修订。
+   - **2026-12-03 用户再次确认**：token 交给 Inspect 看，并且要接模型打分。token 展示已经是 `run_tokens`；辅助模型评分的接线与验证情况见文首“本轮接手进度”。真实服务上仍没跑过，没说“跑”不要跑。
+4. 还剩的遗留：任务级评测里查询类用例还少（T162）；退货意图是否单列（T156）；T165、T172、T173 的未验收部分见 `tasks.md`。
 
 **怎么把环境跑起来**
 
@@ -38,6 +131,7 @@ cd agent-service; $env:AGENT_RUNS_PER_MINUTE='600'; uv run uvicorn app.main:app 
 & $py eval/runner.py --dataset eval/datasets/dev/task_level.yaml --repeat 3 --out eval/reports/now.json
 & $py eval/tools/gate.py --baseline eval/baselines/task-level.json --current eval/reports/now.json
 & $py eval/runner.py --dataset eval/datasets/dev/task_level_multiturn.yaml --repeat 3
+& $py eval/inspect_tasks/run.py --dataset eval/datasets/dev/task_level.yaml --case <scenarioId>   # Inspect 入口，需先 uv sync --group eval
 & $py eval/stability/understanding.py --dataset eval/datasets/dev/infra_understanding_real.yaml --repeat 3 --workers 4
 ```
 
@@ -51,15 +145,15 @@ cd agent-service; $env:AGENT_RUNS_PER_MINUTE='600'; uv run uvicorn app.main:app 
 - 8701 上的 Docker 容器 `commerceagent-agent` 不要动。
 - `eval/world_lock.py` 显示有改动只是换行符差异，不要提交；`.tmp-ui-shots/`、`简历/`、`面试准备/` 等未跟踪目录也不要提交。
 - 不要用 PowerShell 字符串直接发带中文的请求，会变成 `?`；写成文件再用脚本发。
-- git 代理配置是 7892，实际代理端口是 7897，所以现在推不上去；是否改配置待用户决定。合入 `main` 需要用户明确确认。
+- git 走本机代理 `http://127.0.0.1:7897`（用户确认，2026-12-03；旧文档里的 7890 / 7892 都作废）。全局与仓库级 `.git/config` 已对齐到 7897，`git fetch` 实测正常。合入 `main` 需要用户明确确认。
 
 **和用户沟通的方式**：用简体中文；不要拿任务编号开头，直接说接下来做什么、怎么做、做完的结果、需要用户知道什么。
 
 ## 当前状态
 
 - **当前 Phase（2026-11-30 起）**：Agent Infra — Eval / Context / Metering。UI 产品化停止推进；权威规格入口改为 `specs/003-agent-eval-context/`（**不是**归档分支 `feat/ui-experience-layer` 上的 UX `specs/003`）。
-- **当前任务**：`specs/003-agent-eval-context/tasks.md`（**T110–T152**）。**T110 已完成（2026-11-30）**：`feat/operator-run-read`（T096 登录与运营指标、T098 运营单 Run 只读、Agent 端口 8700）fast-forward 合入本地 `dev/002-commerce-after-sales-mvp` → `fbfa1b6`，`feat/agent-eval-context` 已变基其上（**本地合并，尚未推送**）。**2026-11-30 晚**：发现已推送但未合入的 `feat/agent-llm-metering`（11-24～11-27，`agent.llm_calls` 计量、`V010`–`V018`、并发 Eval、回归门禁、任务级/多轮数据集），验收（Java 236 tests BUILD SUCCESS；Python 666 passed）后合入本地 dev → `40f321b`；T113–T121 的自写计量方案被取代（存档分支 `archive/003-own-model-metering`）。剩余工作以 `tasks.md` **Phase 9 Convergence（T153–T165）**为准，T153（文档对齐 `llm_calls`）、T154（一库一批的 eval 世界锁，方案 C；真正并发延期为 T166）已完成。T160（`gate.py` 逐用例分类 diff，2026-12-01）已完成。T167（任务级 runner `--repeat` / `--out`）已完成，首次真实全量 39 场景 × 3 次：102/117 通过，暴露 T168（模型失败变成 HTTP 500）与 T169（`localhost` 建连超时）。T168 / T169 已修，任务级基线入库 `eval/baselines/task-level.json`（110/112，38 稳定通过、1 时好时坏）。T170（订单号无法确认时的统一明确提示）与 T171（按用户限制每分钟发起的 run 数，超限 429 `RUN_RATE_LIMITED`，`agent-api` 0.2.4 → 0.2.5）已完成。T155（对话按轮保存）、T157（每轮重新判断意图，改主意时留事实、丢授权）、T161（多轮场景 5 个）已完成；T156 部分完成（物流查询 / 订单查询两个只读意图已接线，退货未单列）。任务级基线已更新为 40 场景 × 3 = 120/120。下一实现单元：**T158–T159** 上下文压缩与 on/off 对比；并行待定：T156 退货是否单列、T162 用例覆盖面与标注口径。
-- **已拍板**：① 工作留在 CommerceAgent，通用独立 harness 仓延期；② 评测接入复用 Inspect AI（不自写并发调度当卖点）；③ 意图先扩退货 / 查物流 / 查订单；④ 压缩时：机密禁止进摘要，决策无关可裁剪，已验证结构化事实不得经模型重写；⑤ 先合 `feat/operator-run-read` 再做计量（避免 `store.py` 与 `agent-api` 版本号两处冲突）。
+- **当前任务**：`specs/003-agent-eval-context/tasks.md`（**T110–T152**）。**T110 已完成（2026-11-30）**：`feat/operator-run-read`（T096 登录与运营指标、T098 运营单 Run 只读、Agent 端口 8700）fast-forward 合入本地 `dev/002-commerce-after-sales-mvp` → `fbfa1b6`，`feat/agent-eval-context` 已变基其上（**本地合并，尚未推送**）。**2026-11-30 晚**：发现已推送但未合入的 `feat/agent-llm-metering`（11-24～11-27，`agent.llm_calls` 计量、`V010`–`V018`、并发 Eval、回归门禁、任务级/多轮数据集），验收（Java 236 tests BUILD SUCCESS；Python 666 passed）后合入本地 dev → `40f321b`；T113–T121 的自写计量方案被取代（存档分支 `archive/003-own-model-metering`）。剩余工作以 `tasks.md` **Phase 9 Convergence（T153–T165）**为准，T153（文档对齐 `llm_calls`）、T154（一库一批的 eval 世界锁，方案 C；真正并发延期为 T166）已完成。T160（`gate.py` 逐用例分类 diff，2026-12-01）已完成。T167（任务级 runner `--repeat` / `--out`）已完成，首次真实全量 39 场景 × 3 次：102/117 通过，暴露 T168（模型失败变成 HTTP 500）与 T169（`localhost` 建连超时）。T168 / T169 已修，任务级基线入库 `eval/baselines/task-level.json`（110/112，38 稳定通过、1 时好时坏）。T170（订单号无法确认时的统一明确提示）与 T171（按用户限制每分钟发起的 run 数，超限 429 `RUN_RATE_LIMITED`，`agent-api` 0.2.4 → 0.2.5）已完成。T155（对话按轮保存）、T157（每轮重新判断意图，改主意时留事实、丢授权）、T161（多轮场景 5 个）已完成；T156 部分完成（物流查询 / 订单查询两个只读意图已接线，退货未单列）。任务级基线已更新为 40 场景 × 3 = 120/120。T158–T159（压缩与开 / 关对比）、T163 / T164 / T131 的后续都在文首「接手速读」；**不要按本段末尾的旧句子另找任务**。T156 退货是否单列、T162 查询类用例覆盖面仍待定，排在文首那三件事之后。
+- **已拍板**：① 工作留在 CommerceAgent，通用独立 harness 仓延期；② 评测接入复用 Inspect AI（不自写并发调度当卖点）——**2026-12-02 晚修订：接一层薄适配作为第二个入口，自有 runner / gate 不迁移**，见 `research.md` 决策 3 的再修订；③ 意图先扩退货 / 查物流 / 查订单；④ 压缩时：机密禁止进摘要，决策无关可裁剪，已验证结构化事实不得经模型重写；⑤ 先合 `feat/operator-run-read` 再做计量（避免 `store.py` 与 `agent-api` 版本号两处冲突）。
 - **硬缺口（代码核对，2026-11-30）**：`RequestIntent` 仅 `REFUND_REQUEST|UNKNOWN`；`user_request` 单字符串 + `/input` 拼接；`OpenAICompatibleJsonClient` 丢弃 `usage`；`FixtureLoader.reset` 整表清理且订单 id 固定 → 不支持安全并发扩样本。`tool_executions.latency_ms` **有写入**（旧进度“无耗时字段”以代码为准更正）。
 - **历史 Phase 10 导航（保留，非本轮活跃）**：Phase 10 US7产品化。UI-1.0设计交接包已编制；工作区有并行实现，不能依据旧规划认定实施未开始或已经完成。历史US5证据见下文，本轮不重验。
 - **历史任务（保留）**：T084规格/来源/权限审阅，设计入口specs/002-commerce-after-sales-agent/ui/README.md。本轮文档交付不勾选实现；未提交登录与Workspace代码保留，需独立验证。
@@ -134,7 +228,7 @@ cd agent-service; $env:AGENT_RUNS_PER_MINUTE='600'; uv run uvicorn app.main:app 
     - 受限模式下**子目录里不能新建目录、不能删除/移动文件**（工作区根与系统临时区可以）→ `mvnw` 写不了 `target/`、`ruff` 写不了 `.ruff_cache`、`pytest` 写不了 `.pytest_cache`、`mypy` 打不开 `.mypy_cache`。Python 门禁的等价写法：`ruff check --no-cache .`、`ruff format --check --no-cache .`、`pytest -q -p no:cacheprovider`、`mypy app --cache-dir "$env:TEMP\mypy-cache-commerceagent"`（不加这些参数时 mypy 会以 `sqlite3.OperationalError: unable to open database file` **内部崩溃**，看起来像 mypy 坏了，其实是缓存目录被拒）
     - `.git` 被单独挡住：`git fetch` / `git switch` / `git commit` 在受限模式下全部因写不了 `.git/FETCH_HEAD` / `.git/index.lock` 失败；这与 Windows 权限无关（已按流程补过 `.git` 的完全控制并验证，问题依旧），是沙箱对仓库元数据的保护 → **需要「完全权限」才能建分支与提交**
     - 进程枚举与结束被拒（`tasklist` / `Get-CimInstance` Access denied，`Stop-Process` 看不到别的会话的 PID）→ 若 8080/8700 上已有你在别的会话里起的旧服务，Agent 无法自行结束它们；**live Eval 的解法是把 eval 后端与 Agent 起在备用端口**：Java `-Dspring-boot.run.profiles=dev,eval -Dspring-boot.run.arguments=--server.port=8082`、Agent `COMMERCE_API_BASE_URL=http://127.0.0.1:8082 uvicorn --port 8001`，再让 runner 用 `EVAL_JAVA_BASE` / `EVAL_AGENT_BASE` 指过去
-  - **git 的网络走本机代理 `http://127.0.0.1:7892`（写在 git config 里）**：代理没启动时 `push` / `fetch` 会以 `Failed to connect to 127.0.0.1 port 7892` 失败，**看起来像远端或凭据问题**；而绕过代理直连（`git -c http.proxy= -c https.proxy= push`）在本机也不通（`Failed to connect to github.com port 443` / `Connection was reset`）。所以"推不上去"的第一步是先 `netstat -ano | findstr :7892` 确认代理在监听，再重试 —— 不要去改 remote 或凭据。
+  - **git 的网络走本机代理 `http://127.0.0.1:7897`**（用户确认于 2026-12-03，全局与仓库级都已对齐）：代理没启动时 `push` / `fetch` 会以 `Failed to connect to 127.0.0.1 port 7897` 失败，**看起来像远端或凭据问题**；而绕过代理直连（`git -c http.proxy= -c https.proxy= push`）在本机也不通（`Failed to connect to github.com port 443` / `Connection was reset`）。所以"推不上去"的第一步是先 `netstat -ano | findstr :7897` 确认代理在监听，再重试 —— 不要去改 remote 或凭据。另一件常被混淆的事：受限沙箱下 `git fetch` 还会因为写不了 `.git/FETCH_HEAD` 失败（见上一条），那是沙箱权限，不是网络。
 - **未决项**：
   - **契约文件 `commerce-api.openapi.yaml` 里有 4 份互相不同的 `components` 块**（第 424 / 665 / 897 / 1134 行；块长 241 / 232 / 237 / 217 行，sha 各不相同）。按 YAML 语义，重复键通常"后者生效"，因此**这个契约的有效定义取决于读者用哪份**——同一份"唯一真相"文件里存在四套说法。T040 的 schema 改动已同步写进全部 4 份以免再添分叉，但**根治（合并成唯一一份）必须单独立任务**：先决定以哪份为准，属于会改契约语义的工作，不适合塞进功能任务。
   - `.specify/feature.json` 仅为本地 Spec Kit 活动 feature 状态，不提交；运行 Spec Kit 前本地确认解析到 `specs/002-commerce-after-sales-agent`

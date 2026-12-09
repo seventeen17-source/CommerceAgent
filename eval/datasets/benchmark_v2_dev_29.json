@@ -1,0 +1,35 @@
+{
+  "benchmarkId": "commerce-after-sales-v2-development-29",
+  "scope": "CommerceAgent development scenarios, separate from the 55-case core and from unimplemented candidates",
+  "status": "provisional until all new Java fixtures and full-run expectations are validated",
+  "suites": [
+    {
+      "name": "novel-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_novel_batch.json",
+      "sha256": "544a4123f84c9268c718141b3c53817d5a8b7a506fce0556c778295c21271aa0",
+      "cases": 7
+    },
+    {
+      "name": "cross-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_expansion_01.yaml",
+      "sha256": "bc09c175ce7daf8843fe4ed8de5474f52a09f1c02196d2771de6171630b9bd11",
+      "cases": 18
+    },
+    {
+      "name": "existing-created-refund",
+      "dataset": "eval/datasets/dev/commerce_v2_existing_refund.yaml",
+      "sha256": "7217631ce086bb49dfa7d0572ed4b16e1dbc7ff9add817630a112ffa589fb9a8",
+      "cases": 4
+    }
+  ],
+  "metric": {
+    "primary": "business_state pass attempts / graded attempts",
+    "infrastructure": "errors reported separately and block a publishable comparison",
+    "pairedCases": "compare only the identical 29 cases with the same fixture and runtime versions"
+  },
+  "notes": [
+    "First full run validates the new fixture states and supplies a provisional baseline; do not merge with the older core 55.",
+    "The 60 next-candidate rows are specifications and are not scored here.",
+    "A CREATED refund request is not proof of payment settlement."
+  ]
+}

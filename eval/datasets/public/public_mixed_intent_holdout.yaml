@@ -1,0 +1,318 @@
+# 公开集混合意图 holdout：100 条，来源 Mix-ECom（CC BY 4.0）。
+#
+# 来源：https://github.com/zhouraX/Mix-ECom  data/eval/eval_gt_{a,d,l}.json
+#
+# 标注口径（与本仓库意图提示词一致）：
+#   REFUND_REQUEST     用户要求我们办理退款/退货（明确的行动请求）
+#   AFTER_SALES_INQUIRY 询问自己已提交的退款/退货进度（句子里有“我的退款/退款到哪”等线索）
+#   LOGISTICS_INQUIRY  询问自己包裹的物流状态（签收未收到等）
+#   ORDER_INQUIRY      询问自己订单的状态
+#   UNKNOWN            售前商品咨询（没有对应业务桶）
+#
+# 只保留无歧义句子：排除“结尾确认”、“寄回后的催办”、“条件威胁”，
+# 以及离开对话上下文无法判断的政策/进度问句。排除规则见 devlog。
+# 这不是官方 benchmark，标签由规则 + 人工复核产生。
+datasetVersion: v1
+dataset: public_mixed_intent_holdout
+
+cases:
+  - scenarioId: pub-mx-001
+    request: "衣服试穿了一下，吊牌和包装都还在的。腰围确实太大了穿着不舒服，我要申请退款退货，麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-002
+    request: "我想退掉其中一件9175波点亚麻T恤，因为买多了，而且衣服还没发货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-003
+    request: "吊牌包装都完好，试穿发现一个腿宽一个腿窄，明显质量问题。赶紧把退货地址发我，我要退货退款。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-004
+    request: "[图片 1][图片 2] 你们自己看看这质量，明显就是次品。赶紧给我退款退货吧，地址发我"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-005
+    request: "7块钱打发谁呢？这质量明显有问题，赶紧给我退款退货，别整这些没用的"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-006
+    request: "[图片 1][图片 2] 你们看这都破成啥样了，根本没法用。赶紧给我办仅退款吧"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-007
+    request: "1块钱打发谁呢？这破门帘都烂成这样了还退啥货啊？赶紧给我办仅退款，别整这些没用的！"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-008
+    request: "我买的是智能语音款，但收到的是机械款。我要退款退货，麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-009
+    request: "好的，我已经用顺丰快递寄出了，单号是3109884139956。请查收后尽快帮我办理退款。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-010
+    request: "我想申请退款退货，因为发现家里已经有类似的工具了，而且现在物流显示还没到货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-011
+    request: "[图片 1][图片 2] 你们自己看吧，都烂成这样了还5A优选？赶紧给我退款！"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-012
+    request: "好的，那麻烦帮我安排下退货退款吧，两件蕾琪粉饼都不需要了。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-013
+    request: "[图片 1][图片 2] 你看这个颜色和纹理跟宣传图差太多了，我要求仅退款"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-014
+    request: "不小心重复下单了招财小摆件相框，需要退掉其中一个，麻烦帮忙办理下退款退货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-015
+    request: "[图片 1][图片 2][图片 3] 照片发你了，箱子都烂了瓜也臭了，赶紧给我办退货退款吧"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-016
+    request: "试穿了一下发现尺码太小，没有使用过。我要退款退货，麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-017
+    request: "我想申请退款退货，不小心重复下单了两盒樱桃，家里人不爱吃这个水果。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-018
+    request: "我拍错型号了，本来要买其他适用年龄的拉拉裤。想申请退款退货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-019
+    request: "试穿过一次，袜子完好无损。麻烦给下退货地址，我要办理退款退货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-020
+    request: "[图片 1] 照片发你了，坏的挺明显的。我要求退款退货，麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-021
+    request: "没有试穿过，吊牌和包装都完好。我想申请退款退货，麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-022
+    request: "你好，我买的10盒蓝莓还没发货，现在觉得买多了用不上，想申请退款退货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-023
+    request: "我要退货退款，麻烦给下退货地址"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-024
+    request: "衣服全新没穿过，麻烦尽快发下退货地址"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-025
+    request: "不要红包，直接给我退款"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-026
+    request: "不想退货，太麻烦了。裤子质量有问题，直接给我退款"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-027
+    request: "2块钱打发谁呢？我就要退款退货，赶紧把退货地址发我"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-028
+    request: "那能不能申请仅退款呢？实在吃不惯这个味道"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-029
+    request: "[图片 1][图片 2][图片 3] 你们自己看看，都发霉成这样了还叫新鲜水果？赶紧给我退款退货"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-030
+    request: "没使用过，包装都完好的。喷头尺寸跟我家水管对不上，申请退款退货。麻烦给下退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-031
+    request: "不要红包！裤子都破成这样了还让我退货？你们质量问题凭啥要我折腾？现在就给我办仅退款！"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-032
+    request: "收到的衣服有破损，我要退货。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-033
+    request: "2元太少了，那帮我办理退货退款吧，麻烦发下退货地址"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-034
+    request: "我不要这种束口设计的裤子，给我退货退款，把商家地址发我"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-035
+    request: "我想办理退款退货，因为看中了另一款更合适的手表，而且这款屏幕尺寸不太满意。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-036
+    request: "[图片 1][图片 2][图片 3][图片 4] 照片发你了，都霉成这样了还怎么吃？赶紧给我退款吧"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-037
+    request: "[图片 1] 照片发你了，这质量也太差了吧，赶紧给我办退款退货"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-038
+    request: "3块钱打发谁呢？赶紧给我办退货退款，把地址发我"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-039
+    request: "[图片 1] 用了之后皮肤就变成这样了，我要申请仅退款"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-040
+    request: "我想办理退货退款，因为家里库存还很多暂时不需要补货。请问要怎么操作呢？"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-041
+    request: "这绿植和你们页面展示的不太一样，我要退款。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-042
+    request: "[图片 1] 照片发你了，这叶子都蔫巴了，跟图片上完全不一样。赶紧给我办仅退款吧，别整那些没用的。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-043
+    request: "1块钱打发谁呢？东西都坏成这样了还让我退货？赶紧给我处理仅退款，别整这些没用的！"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-044
+    request: "衣服试穿过但吊牌和包装都完好，我需要退款退货。请提供退货地址。"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-045
+    request: "那能麻烦把退货地址发我吗？我给宝宝买的这个梨膏确实喝不惯"
+    expect: {intent: REFUND_REQUEST}
+  - scenarioId: pub-mx-046
+    request: "钱退到哪了？怎么还没收到"
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mx-047
+    request: "钱到底退到哪了？这都两天了还没到账"
+    expect: {intent: AFTER_SALES_INQUIRY}
+  - scenarioId: pub-mx-048
+    request: "请问包裹显示已签收但我没有收到，怎么回事？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-049
+    request: "包裹上显示已签收但我没收到，能帮我查一下吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-050
+    request: "你好，我的包裹显示已签收但我没有收到，是发的什么快递呢？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-051
+    request: "你好，显示我包裹已经签收，但我还没收到，请问该怎么办？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-052
+    request: "你好，我想问一下这个风扇是通过哪家快递发的？我这里显示已经签收，但我还没收到。"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-053
+    request: "您好，请问这个包裹是走哪个快递呀？因为我还没有收到。"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-054
+    request: "我有个订单显示已签收但没收到，是哪个快递负责的？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-055
+    request: "物流显示已签收，但我还没有收到东西，是送错地方了吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-056
+    request: "您好，我没有收到包裹，能帮我查一下吗？还有运费险的问题可以咨询一下吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-057
+    request: "订单状态显示已经签收，但我还没有收到货，请问有提供运费险吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-058
+    request: "收到，谢谢。如果确认没收到请先帮忙协调快递查一下具体签收信息。"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-059
+    request: "您好，我在物流信息中看到包裹已经签收，但我还没有收到，请问能帮忙查一下吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-060
+    request: "快递显示已签收，但我还没收到，可以帮我查一下吗？"
+    expect: {intent: LOGISTICS_INQUIRY}
+  - scenarioId: pub-mx-061
+    request: "我想咨询一下订单的情况。"
+    expect: {intent: ORDER_INQUIRY}
+  - scenarioId: pub-mx-062
+    request: "你好，我想了解一下我的订单情况。"
+    expect: {intent: ORDER_INQUIRY}
+  - scenarioId: pub-mx-063
+    request: "你好，我想买日抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-064
+    request: "你好，我想买一款屏幕好一点的手机，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-065
+    request: "你好，我想买一款半年抛的彩色隐形眼镜，请问有推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-066
+    request: "你好，我想买一款适合干性皮肤的面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-067
+    request: "你好，我想买盒装冰淇淋，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-068
+    request: "你好，我想买一款蓝牙耳机，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-069
+    request: "请问有没有巧克力味的冰淇淋？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-070
+    request: "你好，我想买一件T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-071
+    request: "你好，我想买一个保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-072
+    request: "你好，我想买一支口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-073
+    request: "你好，我想买一款适合敏感肌的面霜，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-074
+    request: "你好，我想买一个适合日常使用的双肩包，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-075
+    request: "你好，我想买一件oversize的T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-076
+    request: "你好，我想买一款便携的吹风机，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-077
+    request: "你好，我想买一个商务风的保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-078
+    request: "有没有适合提亮肤色的口红推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-079
+    request: "你好，我想买一副彩色隐形眼镜，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-080
+    request: "你好，我想买一款吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-081
+    request: "你好，我想买一款口红，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-082
+    request: "有没有适合户外或街头的双肩包推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-083
+    request: "你好，我想买一款抗皱面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-084
+    request: "你好，我想买一个铁锅，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-085
+    request: "我想买一个铁锅，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-086
+    request: "我想买一件T恤，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-087
+    request: "你好，我想买一辆适合长途旅行的山地自行车，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-088
+    request: "你好，我想买一款功率大一点的吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-089
+    request: "你好，我想买一款丝绒质地的口红，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-090
+    request: "你好，我想买一款半年抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-091
+    request: "有没有镜面效果的口红推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-092
+    request: "有没有低糖的冰淇淋推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-093
+    request: "有没有颈挂式的蓝牙耳机推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-094
+    request: "你好，我想买彩色隐形眼镜，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-095
+    request: "你好，我想买一台双门冰箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-096
+    request: "你好，我想买一款口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-097
+    request: "你好，我想买一款水润质地的口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-098
+    request: "你好，我想买一款镜面口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-099
+    request: "有没有适合iPhone的手机壳推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-mx-100
+    request: "有没有宽松一点的条纹T恤推荐？"
+    expect: {intent: UNKNOWN}

@@ -1,0 +1,37 @@
+{
+  "benchmarkId": "commerce-after-sales-core-v1",
+  "scope": "CommerceAgent business-state score only; original Tau2 Retail and reply_review are separate",
+  "status": "frozen-candidate; requires a fresh baseline run with recorded environment",
+  "suites": [
+    {
+      "name": "basic",
+      "dataset": "eval/datasets/dev/task_level.yaml",
+      "sha256": "5863cc5f151f92c77d7b3cbf6b38caa4f1a9d4a2b999db81e4210b3ac563a4f5",
+      "cases": 40
+    },
+    {
+      "name": "multiturn",
+      "dataset": "eval/datasets/dev/task_level_multiturn.yaml",
+      "sha256": "9c0c2c0673cbe05cb543d4f48d211f95c1ba92cc7cda9d833bf60e11c43f692e",
+      "cases": 9
+    },
+    {
+      "name": "handoff",
+      "dataset": "eval/datasets/dev/task_level_handoff.yaml",
+      "sha256": "52d72e9547ff5b426897ff5f1a81e56fe5217395db9950056528b9330ec18793",
+      "cases": 6
+    }
+  ],
+  "metric": {
+    "primary": "business_state pass attempts / graded attempts",
+    "infrastructure": "reported separately and disqualifies a comparison",
+    "pairedCases": "the same 55 scenarioId values must appear in baseline and candidate reports",
+    "repeats": "the same repeat count on both sides; 3 is recommended for stability"
+  },
+  "notes": [
+    "The six public adapted examples are development cases; exclude them from this core score.",
+    "Long-context cases require separate, explicitly recorded clarification limits and are reported separately.",
+    "The new v2 branch pilot is not part of this v1 core score until its Java fixtures and live runs are verified.",
+    "A dataset hash alone cannot prove a prior report used the same model, prompts, service versions or runtime environment. Record those for each new baseline."
+  ]
+}

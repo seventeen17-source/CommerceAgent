@@ -1,0 +1,312 @@
+# 公开集负样本（在售咨询）：100 条，全部来自 Mix-ECom 售中分片（CC BY 4.0）。
+#
+# 来源：https://github.com/zhouraX/Mix-ECom  data/eval/eval_gt_d.json
+# 任务：这些是“买之前”的商品咨询（推荐/尺码/型号），不是退款、退货或本人订单物流的请求。
+# 标注口径：本仓库意图体系里，商品推荐/选购咨询没有对应桶，必须落 UNKNOWN。
+#          这是由数据性质决定的，不是逐条人工判断；因此本文件是“负样本 holdout”，
+#          只测“会不会把购物咨询误判成退款/物流”，不代表全类目准确率。
+# 限制：只覆盖售中咨询；售后、售后的边界场景不在这里。
+datasetVersion: v1
+dataset: public_during_sales_holdout
+
+cases:
+  - scenarioId: pub-ds-001
+    request: "你好，我想买日抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-002
+    request: "你好，我想买一款屏幕好一点的手机，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-003
+    request: "你好，我想买一款半年抛的彩色隐形眼镜，请问有推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-004
+    request: "你好，我想买一款适合干性皮肤的面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-005
+    request: "你好，我想买盒装冰淇淋，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-006
+    request: "你好，我想买一款蓝牙耳机，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-007
+    request: "请问有没有巧克力味的冰淇淋？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-008
+    request: "你好，我想买一件T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-009
+    request: "你好，我想买一个保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-010
+    request: "你好，我想买一支口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-011
+    request: "你好，我想买一款适合敏感肌的面霜，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-012
+    request: "你好，我想买一个适合日常使用的双肩包，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-013
+    request: "你好，我想买一件oversize的T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-014
+    request: "你好，我想买一款便携的吹风机，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-015
+    request: "你好，我想买一个商务风的保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-016
+    request: "有没有适合提亮肤色的口红推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-017
+    request: "你好，我想买一副彩色隐形眼镜，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-018
+    request: "你好，我想买一款吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-019
+    request: "你好，我想买一款口红，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-020
+    request: "有没有适合户外或街头的双肩包推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-021
+    request: "你好，我想买一款抗皱面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-022
+    request: "你好，我想买一个铁锅，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-023
+    request: "我想买一个铁锅，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-024
+    request: "我想买一件T恤，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-025
+    request: "你好，我想买一个适合日常使用的双肩包，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-026
+    request: "你好，我想买一辆适合长途旅行的山地自行车，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-027
+    request: "你好，我想买一款功率大一点的吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-028
+    request: "你好，我想买一个铁锅，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-029
+    request: "你好，我想买一款功率大一点的吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-030
+    request: "你好，我想买一款丝绒质地的口红，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-031
+    request: "你好，我想买一款半年抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-032
+    request: "有没有镜面效果的口红推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-033
+    request: "有没有低糖的冰淇淋推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-034
+    request: "有没有颈挂式的蓝牙耳机推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-035
+    request: "你好，我想买彩色隐形眼镜，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-036
+    request: "你好，我想买一台双门冰箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-037
+    request: "你好，我想买一款功率大一点的吹风机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-038
+    request: "你好，我想买一款口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-039
+    request: "你好，我想买一款水润质地的口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-040
+    request: "你好，我想买一款抗皱面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-041
+    request: "你好，我想买一款适合敏感肌的面霜，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-042
+    request: "你好，我想买一款镜面口红，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-043
+    request: "有没有适合iPhone的手机壳推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-044
+    request: "有没有宽松一点的条纹T恤推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-045
+    request: "你好，我想买一款吹风机，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-046
+    request: "你好，我想买一个炒锅，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-047
+    request: "你好，我想买一个炒锅，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-048
+    request: "你好，我想买一款月抛的彩色隐形眼镜，请问有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-049
+    request: "你好，我想买一件宽松的T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-050
+    request: "有没有哑光质地的口红推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-051
+    request: "你好，我想买一个大一点的旅行箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-052
+    request: "你好，我想买一根海竿，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-053
+    request: "我想买一辆山地自行车，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-054
+    request: "请问有适合秋冬戴的针织帽吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-055
+    request: "你好，我想买一款半入耳式的蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-056
+    request: "你好，我想买一款屏幕大小适中的平板电脑，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-057
+    request: "你好，我想买一款月抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-058
+    request: "你好，我想买一款抗皱面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-059
+    request: "你好，我想买一款紧致效果好的面霜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-060
+    request: "我想买一款蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-061
+    request: "你好，我想买草莓味的冰淇淋，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-062
+    request: "你好，我想买一款入耳式的无线耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-063
+    request: "你好，我想买一个双肩包，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-064
+    request: "请问有水润或镜面质地的口红推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-065
+    request: "你好，我想买一款有降噪功能的蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-066
+    request: "你好，我想买一款三门冰箱，有什么推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-067
+    request: "有没有骨传导或者颈挂式的蓝牙耳机推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-068
+    request: "我想买一瓶浓香型的白酒，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-069
+    request: "你好，我想买一件宽松的T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-070
+    request: "你好，我想买一件宽松的T恤，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-071
+    request: "你好，我想买一款平板电脑，屏幕大小在9到10英寸左右的，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-072
+    request: "我想买一辆适合城市通勤的山地自行车，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-073
+    request: "你好，我想买一款三门冰箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-074
+    request: "我想买一辆适合山地速降的山地自行车，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-075
+    request: "你好，我想买一个商务风的保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-076
+    request: "你好，我想买一款保湿的面霜，适合敏感肌用的。"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-077
+    request: "你好，我想买一款骨传导的蓝牙耳机，有推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-078
+    request: "我想买一辆适合山地速降的自行车，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-079
+    request: "我想买一款蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-080
+    request: "你好，我想买一个商务风的保温杯，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-081
+    request: "你好，我想买一款防脱发的洗发水，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-082
+    request: "你好，我想买一款入耳式的无线耳机，有降噪功能的，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-083
+    request: "你好，我想买一款酱香型的白酒，有推荐的吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-084
+    request: "你好，我想买一个旅行箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-085
+    request: "你好，我想买一款酱香型的白酒，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-086
+    request: "你好，我想买一款平板电脑，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-087
+    request: "你好，我想买一款蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-088
+    request: "你好，我想买一款吹风机，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-089
+    request: "你好，我想买一根手竿，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-090
+    request: "你好，我想买一款平板电脑，屏幕大小在9到10英寸左右的，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-091
+    request: "你好，我想买一辆山地自行车，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-092
+    request: "你好，我想买一款陶瓷材质的炒锅，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-093
+    request: "你好，我想买盒装香草味的冰淇淋，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-094
+    request: "你好，我想买一根路亚竿，能推荐一下吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-095
+    request: "你好，我想买一款半年抛的彩色隐形眼镜，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-096
+    request: "请问有没有香草味的冰淇淋推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-097
+    request: "有没有半入耳式的蓝牙耳机推荐？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-098
+    request: "你好，我想买一款颈挂式的蓝牙耳机，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-099
+    request: "你好，我想买一款单门冰箱，有什么推荐吗？"
+    expect: {intent: UNKNOWN}
+  - scenarioId: pub-ds-100
+    request: "你好，我想买一款平板电脑，能推荐一下吗？"
+    expect: {intent: UNKNOWN}

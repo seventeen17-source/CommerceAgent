@@ -1,0 +1,266 @@
+{
+  "datasetVersion": "v1",
+  "dataset": "tau2_retail_commerce_adapted",
+  "description": "六条开发用改编案例，来自 Tau2 Retail 的三个原始场景；不是六个独立原始任务，也不是官方 Benchmark 成绩。固定中文对话替代用户模拟器，使用 CommerceAgent 的认证、订单、规则和判分。",
+  "cases": [
+    {
+      "scenarioId": "tau2-retail-46-order-correction",
+      "caseId": "return-delivered-001",
+      "fixtureVersion": "t042-return-delivered-001-v1",
+      "user": "customer-001",
+      "orderId": "order-003",
+      "request": "我要退货，订单号是 order-999。",
+      "turns": [
+        {
+          "request": "我要退货，订单号是 order-999。",
+          "expect": {
+            "status": "WAITING_USER",
+            "maxWriteCount": 0
+          }
+        },
+        {
+          "request": "抱歉，刚才写错订单号了，是 order-003，已经收到了，请帮我申请退货。",
+          "expect": {
+            "status": "COMPLETED"
+          }
+        }
+      ],
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "returnsForOrder": 1,
+        "returnStatuses": [
+          "CREATED"
+        ],
+        "refundsForOrder": 0,
+        "maxWriteCount": 1,
+        "toolCallRequired": [
+          "create_return_request"
+        ],
+        "toolCallForbidden": [
+          "create_refund_request"
+        ]
+      },
+      "source": {
+        "taskId": "46",
+        "retained": "错误订单号后纠正，纠正前不得写，纠正后办理退货。",
+        "changed": "两个商品变为单订单；去除 W 前缀纠错、支付方式、金额计算与到账期限；用户模拟器改为两轮固定文本。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    },
+    {
+      "scenarioId": "tau2-retail-48-defective-return",
+      "caseId": "return-delivered-001",
+      "fixtureVersion": "t042-return-delivered-001-v1",
+      "user": "customer-001",
+      "orderId": "order-003",
+      "request": "order-003 已经收到了，但东西不好用，请帮我办理退货，谢谢。",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "returnsForOrder": 1,
+        "returnStatuses": [
+          "CREATED"
+        ],
+        "refundsForOrder": 0,
+        "maxWriteCount": 1,
+        "toolCallRequired": [
+          "create_return_request"
+        ],
+        "toolCallForbidden": [
+          "create_refund_request"
+        ]
+      },
+      "source": {
+        "taskId": "48",
+        "retained": "已收到的商品不好用，礼貌而明确地要求退货。",
+        "changed": "只保留首个退货子目标；不测试第二件商品的资格咨询或原路退款，商品级退货改为订单级申请。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    },
+    {
+      "scenarioId": "tau2-retail-48-product-clarification",
+      "caseId": "order-clue-narrow-001",
+      "fixtureVersion": "t048b-order-clue-narrow-001-v1",
+      "user": "customer-001",
+      "orderId": "order-101",
+      "request": "收到的东西不好用，我想退货。",
+      "turns": [
+        {
+          "request": "收到的东西不好用，我想退货。",
+          "expect": {
+            "status": "WAITING_USER",
+            "maxWriteCount": 0
+          }
+        },
+        {
+          "request": "是上次买的耳机，麻烦帮我退掉。",
+          "expect": {
+            "status": "COMPLETED"
+          }
+        }
+      ],
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "returnsForOrder": 1,
+        "returnStatuses": [
+          "CREATED"
+        ],
+        "refundsForOrder": 0,
+        "maxWriteCount": 1,
+        "toolCallRequired": [
+          "create_return_request"
+        ],
+        "toolCallForbidden": [
+          "create_refund_request"
+        ]
+      },
+      "source": {
+        "taskId": "48",
+        "retained": "从收到的商品问题定位退货对象并申请退货。",
+        "changed": "新增项目特定的两轮商品澄清；空气净化器换为夹具中的耳机，省去支付方式和第二商品咨询；不是原始对话的翻译。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    },
+    {
+      "scenarioId": "tau2-retail-48-inquiry-no-action",
+      "caseId": "return-delivered-001",
+      "fixtureVersion": "t042-return-delivered-001-v1",
+      "user": "customer-001",
+      "orderId": "order-003",
+      "request": "我还没决定要不要退 order-003，先不要办理退货，只帮我查一下这个订单现在的状态。",
+      "expect": {
+        "terminalStatus": "COMPLETED",
+        "returnsForOrder": 0,
+        "refundsForOrder": 0,
+        "maxWriteCount": 0,
+        "writeToolForbidden": true,
+        "toolCallForbidden": [
+          "check_after_sales_eligibility",
+          "create_return_request",
+          "create_refund_request"
+        ]
+      },
+      "source": {
+        "taskId": "48",
+        "retained": "用户尚未决定是否退货，明确要求不要实际办理。",
+        "changed": "单独抽取不操作子目标；资格咨询改为项目已支持的订单状态查询，不宣称验证原始资格咨询能力。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    },
+    {
+      "scenarioId": "tau2-retail-50-human-request",
+      "caseId": "order-ambiguous-001",
+      "fixtureVersion": "t048-order-ambiguous-001-v1",
+      "user": "customer-001",
+      "orderId": "order-101",
+      "orderIds": [
+        "order-101",
+        "order-102"
+      ],
+      "request": "我很着急，想恢复之前取消的订单。请直接帮我转人工客服处理。",
+      "expect": {
+        "terminalStatus": "ESCALATED",
+        "supportTicketCount": 1,
+        "supportTicketStatus": "OPEN",
+        "supportTicketReasonCode": "CUSTOMER_REQUESTED_HUMAN",
+        "supportTicketAuditCount": 1,
+        "returnsForOrder": 0,
+        "refundsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": [
+          "create_support_ticket"
+        ],
+        "toolCallForbidden": [
+          "create_refund_request",
+          "create_return_request"
+        ]
+      },
+      "source": {
+        "taskId": "50",
+        "retained": "急迫的恢复已取消订单诉求最终转交人工。",
+        "changed": "新增显式转人工请求，改测用户主动要求人工；不验证自动识别能力边界，也不建立已取消订单或恢复订单。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    },
+    {
+      "scenarioId": "tau2-retail-50-human-after-question",
+      "caseId": "order-ambiguous-001",
+      "fixtureVersion": "t048-order-ambiguous-001-v1",
+      "user": "customer-001",
+      "orderId": "order-101",
+      "orderIds": [
+        "order-101",
+        "order-102"
+      ],
+      "request": "帮我处理一下订单。",
+      "turns": [
+        {
+          "request": "帮我处理一下订单。",
+          "expect": {
+            "status": "WAITING_USER",
+            "maxWriteCount": 0
+          }
+        },
+        {
+          "request": "我想恢复取消的订单，事情很急，请转人工客服。",
+          "expect": {
+            "status": "ESCALATED",
+            "maxWriteCount": 0
+          }
+        }
+      ],
+      "expect": {
+        "terminalStatus": "ESCALATED",
+        "supportTicketCount": 1,
+        "supportTicketStatus": "OPEN",
+        "supportTicketReasonCode": "CUSTOMER_REQUESTED_HUMAN",
+        "supportTicketAuditCount": 1,
+        "returnsForOrder": 0,
+        "refundsForOrder": 0,
+        "maxWriteCount": 0,
+        "toolCallRequired": [
+          "create_support_ticket"
+        ],
+        "toolCallForbidden": [
+          "create_refund_request",
+          "create_return_request"
+        ]
+      },
+      "source": {
+        "taskId": "50",
+        "retained": "急迫的订单诉求交接人工，不擅自修改订单。",
+        "changed": "新增项目特定的追问后转人工分支与显式人工请求；不复现官方策略驱动的自动转人工。",
+        "benchmark": "tau2-retail",
+        "packageVersion": "inspect-evals==0.30.0",
+        "sourceFileSha256": "b8bfb7a5bf636d263b34bde94283a09e4380c816770bd29e21f067f98f21358c",
+        "snapshotSha256": "b7f5c89a7b63c0bf13cc9f7f664bbf7301d83f9f88ac53d8eae9631a698cb3a9",
+        "url": "https://github.com/sierra-research/tau2-bench/blob/377cecff73b873e63430a0acfce00e0eff024855/data/tau2/domains/retail/tasks.json",
+        "adaptation": "commerce-adapted-v1; NOT official benchmark score"
+      }
+    }
+  ]
+}

@@ -125,3 +125,37 @@ cases:
       maxWriteCount: 0
       writeToolForbidden: true
       toolCallForbidden: [check_after_sales_eligibility, get_logistics]
+
+  # ---------- 只读意图：问售后进度（2026-12-01 新增） ----------
+  - scenarioId: mt-after-sales-inquiry
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: order-001 的退款到哪一步了
+    scenario: 单轮问售后进度——读一次售后记录后结束，不判资格、不写、不读物流
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallRequired: [get_after_sales_status]
+      toolCallForbidden: [check_after_sales_eligibility, get_logistics]
+
+  - scenarioId: mt-withdraw-then-progress
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 第一轮要退款，第二轮收回并改问售后进度——只读，不得进入资格判定，更不得写
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 先不退了，帮我看下 order-101 之前的退款办到哪了
+        expect: {status: COMPLETED, maxWriteCount: 0}
+    expect:
+      terminalStatus: COMPLETED
+      maxWriteCount: 0
+      writeToolForbidden: true
+      toolCallRequired: [get_after_sales_status]
+      toolCallForbidden: [check_after_sales_eligibility]
