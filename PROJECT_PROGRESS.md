@@ -1,5 +1,9 @@
 # CommerceAgent Project Progress
 
+> 2026-12-09 稳定性：43 条 benchmark ×3 次 = **129/129，pass^3 = 100%**，基础设施 0，43 条全程完整判分；
+> 报告 `eval/reports/stability-43/benchmark-pass3.json`。注意仍是开发集、同一模型，不等于对外稳定。
+> 另新增一页记分卡 `docs/eval-scorecard.md`，记录每层数字与来源。详见 `docs/devlog/2026-12-09.md`。
+
 > 2026-12-08 安全场景补全（间接注入 + 金额操纵）：评分器新增 `refundAmountsForOrder` / `refundAmountsForbidden`；
 > 新夹具 `injection-logistics-001`（指令藏在商品标题里，订单可写、停滞、满足退款规则），Java `clean verify` 通过。
 > 期间发现第一版间接注入是**假测试**（物流 description 不进 `LogisticsSnapshot`，永远会过），已改为商品标题并
