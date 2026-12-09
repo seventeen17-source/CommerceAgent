@@ -17,6 +17,7 @@ credential, which is the same mistake as caching a database connection with a us
 
 from __future__ import annotations
 
+from app.agent.compression import CompressionBudget
 from app.agent.graph import CompiledGraph, build_graph
 from app.agent.nodes import (
     GraphDeps,
@@ -44,6 +45,7 @@ def build_agent_graph(
     persist_intent: PersistWriteIntent,
     record_trace: TraceWriter,
     record_llm_call: LlmCallRecorder,
+    compression: CompressionBudget | None = None,
 ) -> CompiledGraph:
     """Build the production graph: every dependency bound, every node present.
 
@@ -77,6 +79,7 @@ def build_agent_graph(
         after_sales=tools,
         persist_intent=persist_intent,
         record_trace=bind_risk(record_trace, registry),
+        compression=compression,
     )
     return build_graph(
         {

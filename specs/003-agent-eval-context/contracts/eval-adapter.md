@@ -4,6 +4,10 @@
 实现可以放在 `eval/inspect_tasks/`；**权威判分仍在** `eval/scorers/business_state.py`。  
 独立多项目 harness 仓延期（spec FR-016）；此处接口形状先定死，避免以后拆仓时再发明第二套。
 
+> 2026-12-02：本阶段不接 Inspect AI（`research.md` 决策 3 的修订），`eval/inspect_tasks/` 不建。本文的接口形状不变，继续作为以后接任何 runner 时的接缝；文中 Inspect 的命名对照与组装一节在重新评估前只作参考。
+>
+> 2026-12-02 晚（`research.md` 决策 3 的再修订，取代上一条）：接了一层薄适配，在 `eval/inspect_tasks/`。它**没有**按 §1、§3、§4 把重置 / 驱动 / 判分拆成三个接口，而是让 Solver 调现有 runner 跑完整次尝试、Scorer 只翻译结论；`AttemptResult` 的 `kind` / `reasons` / `run_id` / `token_totals` 四项语义照本文执行。§5 的串行要求（`max_samples=1`）已在入口里写死。
+
 命名对照（Inspect → 本仓库）：
 
 | Inspect 概念 | 本仓库职责 |

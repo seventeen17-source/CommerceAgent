@@ -14,8 +14,15 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.agent.routing import Node
-from app.agent.state import AgentState, WriteIntent, WriteOutcome, advance, append_user_turn
+from app.agent.routing import Node, SafeStopReason, safe_stop_reason_for
+from app.agent.state import (
+    AgentState,
+    WriteIntent,
+    WriteOutcome,
+    advance,
+    append_user_turn,
+    grant_turn_budget,
+)
 from app.agent.wiring import build_agent_graph
 from app.api.runs import _USER_REQUEST_MAX, GraphRunDriver, _merge_user_input
 from app.config.settings import Settings
@@ -130,6 +137,69 @@ def test_a_follow_up_that_does_not_fit_is_refused_rather_than_cut() -> None:
 
     assert refused.value.status_code == 422
     assert refused.value.detail == "USER_REQUEST_TOO_LONG"
+
+
+def test_a_new_turn_is_allowed_a_fresh_set_of_steps() -> None:
+    spent = advance(make_state(max_steps=12), step_count=12)
+
+    granted = grant_turn_budget(spent, per_turn=12, run_total=60)
+
+    assert granted.max_steps == 24
+    # The count is the position of each tool call in the trace, so it carries on.
+    assert granted.step_count == 12
+
+
+def test_a_turn_that_spent_little_does_not_bank_the_rest() -> None:
+    """Twelve steps per turn, not twelve per turn plus whatever earlier turns left over."""
+    barely_used = advance(make_state(max_steps=12), step_count=2)
+
+    granted = grant_turn_budget(barely_used, per_turn=12, run_total=60)
+
+    assert granted.max_steps == 14
+
+
+def test_the_run_total_caps_what_turns_can_add_up_to() -> None:
+    near_the_ceiling = advance(make_state(max_steps=55), step_count=55)
+
+    granted = grant_turn_budget(near_the_ceiling, per_turn=12, run_total=60)
+
+    assert granted.max_steps == 60
+
+
+def test_at_the_run_total_nothing_is_added_and_the_run_stays_out_of_steps() -> None:
+    exhausted = advance(make_state(max_steps=60), step_count=60)
+
+    granted = grant_turn_budget(exhausted, per_turn=12, run_total=60)
+
+    assert granted.max_steps == 60
+    assert safe_stop_reason_for(granted) is SafeStopReason.BUDGET_EXHAUSTED
+
+
+def test_a_run_total_below_what_the_run_already_has_takes_nothing_away() -> None:
+    state = advance(make_state(max_steps=12), step_count=3)
+
+    granted = grant_turn_budget(state, per_turn=12, run_total=5)
+
+    assert granted.max_steps == 12
+
+
+def test_six_short_turns_no_longer_spend_the_whole_run() -> None:
+    """The conversation that used to stop with BUDGET_EXHAUSTED on its sixth message."""
+    state = make_state(user_request="帮我退了", max_steps=12)
+    for text in ["等一下", "我回来了", "再等等", "好了", "耳机那个"]:
+        # Each turn so far: understand, then resolve the order.
+        state = advance(state, step_count=state.step_count + 2)
+        state = grant_turn_budget(append_user_turn(state, text), per_turn=12, run_total=60)
+
+    assert state.step_count == 10
+    assert state.max_steps - state.step_count == 12
+    assert safe_stop_reason_for(state) is None
+
+
+@pytest.mark.parametrize(("per_turn", "run_total"), [(0, 60), (12, 0)])
+def test_an_allowance_of_nothing_is_refused(per_turn: int, run_total: int) -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        grant_turn_budget(make_state(), per_turn=per_turn, run_total=run_total)
 
 
 _PLACEHOLDER_SECRET = "test-placeholder-not-a-real-secret"

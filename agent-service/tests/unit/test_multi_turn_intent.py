@@ -50,7 +50,7 @@ from app.agent.state import (
     append_user_turn,
 )
 from app.api.runs import _final_message
-from app.clients.models import LogisticsSnapshot, OrderSnapshot, OrderSummary
+from app.clients.models import AfterSalesStatus, LogisticsSnapshot, OrderSnapshot, OrderSummary
 from app.tools.models import ToolEnvelope
 from app.tools.registry import ToolRegistry
 
@@ -58,6 +58,7 @@ TRACE = "trace-0001"
 REFUND = RequestIntent.REFUND_REQUEST.value
 LOGISTICS = RequestIntent.LOGISTICS_INQUIRY.value
 ORDER = RequestIntent.ORDER_INQUIRY.value
+AFTER_SALES = RequestIntent.AFTER_SALES_INQUIRY.value
 
 WRITE_PATH = (
     Node.CHECK_ELIGIBILITY,
@@ -168,6 +169,23 @@ class Logistics:
         )
 
 
+class AfterSales:
+    def __init__(self, records: dict[str, Any] | None = None) -> None:
+        self._records = records or {"refunds": [], "returns": []}
+        self.reads: list[tuple[str, str | None]] = []
+
+    async def get_after_sales_status(
+        self, order_id: str, *, idempotency_key: str | None = None
+    ) -> ToolEnvelope[AfterSalesStatus]:
+        self.reads.append((order_id, idempotency_key))
+        return ToolEnvelope[AfterSalesStatus](
+            success=True,
+            data=AfterSalesStatus.model_validate(self._records),
+            latency_ms=2,
+            trace_id=TRACE,
+        )
+
+
 class NeverCalled:
     """Any use of a model or a write-side capability fails the test."""
 
@@ -225,6 +243,19 @@ def test_a_question_is_read_as_one_only_when_nothing_asks_us_to_act() -> None:
         is RequestIntent.REFUND_REQUEST
     )
     assert derive_intent({"reportsProblem": True}) is RequestIntent.UNKNOWN
+    assert derive_intent({"asksAfterSalesStatus": True}) is RequestIntent.AFTER_SALES_INQUIRY
+    assert (
+        derive_intent({"asksAfterSalesStatus": True, "asksForAction": True})
+        is RequestIntent.REFUND_REQUEST
+    )
+
+
+def test_a_question_about_a_return_is_not_answered_with_the_parcel() -> None:
+    """A message like 退货寄回去了，商家收到没 may set both; the return is what is asked about."""
+    assert (
+        derive_intent({"asksAfterSalesStatus": True, "asksLogisticsStatus": True})
+        is RequestIntent.AFTER_SALES_INQUIRY
+    )
 
 
 def test_one_turn_is_shown_to_the_model_untouched() -> None:
@@ -334,7 +365,7 @@ def _guard(status: EvidenceGuardStatus, action: EvidenceAction) -> EvidenceGuard
     )
 
 
-@pytest.mark.parametrize("intent", [LOGISTICS, ORDER])
+@pytest.mark.parametrize("intent", [LOGISTICS, ORDER, AFTER_SALES])
 @pytest.mark.parametrize(
     "decision",
     [
@@ -352,7 +383,7 @@ def test_no_edge_takes_a_question_to_eligibility(intent: str, decision: Decision
     assert route_after_execute(state, decision) is Node.FINALIZE
 
 
-@pytest.mark.parametrize("intent", [LOGISTICS, ORDER])
+@pytest.mark.parametrize("intent", [LOGISTICS, ORDER, AFTER_SALES])
 def test_a_question_that_somehow_holds_an_eligible_answer_still_does_not_write(
     intent: str,
 ) -> None:
@@ -427,6 +458,58 @@ async def test_an_order_question_answers_from_the_order_read() -> None:
     message = _final_message(RunStatus.COMPLETED, final["state"])
     assert message is not None
     assert "SHIPPED" in message
+
+
+@pytest.mark.asyncio
+async def test_a_progress_question_reads_every_record_on_the_order_once_and_ends() -> None:
+    after_sales = AfterSales(
+        {
+            "refunds": [
+                {"refundRequestId": "rf-001", "status": "CREATED", "acceptedAmount": "199.00"}
+            ],
+            "returns": [{"returnRequestId": "rt-001", "status": "CREATED"}],
+        }
+    )
+    graph, trail = assemble(
+        understanding=ScriptedUnderstanding(understood(AFTER_SALES, order_id="order-001")),
+        orders=Orders("order-001"),
+        logistics=after_sales,
+    )
+
+    final = await graph.ainvoke({"state": make_state(user_request="order-001 的退款到哪一步了")})
+
+    assert trail == [
+        "understand",
+        "resolve_order",
+        "decide_evidence",
+        "execute_evidence",
+        "finalize",
+    ]
+    # Unscoped: the question is about the order, not about one write's idempotency key.
+    assert after_sales.reads == [("order-001", None)]
+    state = final["state"]
+    assert state.write_intent is None
+    assert state.eligibility is None
+    message = _final_message(RunStatus.COMPLETED, state)
+    assert message is not None
+    assert "rf-001" in message
+    assert "rt-001" in message
+    assert "未发起退款或退货" in message
+
+
+@pytest.mark.asyncio
+async def test_a_progress_question_on_an_order_without_records_says_so() -> None:
+    graph, _ = assemble(
+        understanding=ScriptedUnderstanding(understood(AFTER_SALES, order_id="order-001")),
+        orders=Orders("order-001"),
+        logistics=AfterSales(),
+    )
+
+    final = await graph.ainvoke({"state": make_state(user_request="order-001 退款到账没")})
+
+    message = _final_message(RunStatus.COMPLETED, final["state"])
+    assert message is not None
+    assert "没有退款或退货记录" in message
 
 
 @pytest.mark.asyncio

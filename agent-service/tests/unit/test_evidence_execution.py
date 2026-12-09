@@ -135,7 +135,7 @@ async def test_allowed_but_wrong_tool_name_fails_closed_before_execution() -> No
         reason_code="MALFORMED_TEST_INPUT",
     )
 
-    with pytest.raises(ValueError, match="only get_logistics"):
+    with pytest.raises(ValueError, match="not executable in the evidence stage"):
         await execute_read_evidence(
             malformed,
             resolved_order_id="order-001",

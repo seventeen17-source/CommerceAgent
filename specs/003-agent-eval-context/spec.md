@@ -62,7 +62,7 @@
 
 ### User Story 4 - 对话变长时压缩上下文且不丢权威事实 (Priority: P4)
 
-作为系统维护者，当会话上下文接近预算时，系统可以压缩较早轮次以降低 token，但压缩后的上下文仍须保留路由与安全所需的结构化事实；机密字段与对决策无用的冗余内容不得交给模型做摘要。
+作为系统维护者，当会话上下文接近预算时，系统可以压缩较早轮次，把送给模型的内容控制在预算内，但压缩后的上下文仍须保留路由与安全所需的结构化事实，顾客在较早轮次里给出的订单线索不得因此丢失；机密字段与对决策无用的冗余内容不得交给模型做摘要。节省多少 token 以实测为准，不作为承诺。
 
 **Why this priority**: 这是“能跑多轮”之后的成本与稳定性能力；没有 P1 的计量就无法证明压缩有效，没有 P3 的对话模型就没有可压对象。
 
@@ -71,7 +71,7 @@
 **Acceptance Scenarios**:
 
 1. **Given** 一条超过上下文预算的多轮会话，**When** 触发压缩后再继续，**Then** Agent 仍能基于保留的结构化事实完成正确路由，业务判分不因压缩单独失败。
-2. **Given** 压缩前后的可比运行产物，**When** 汇总 token，**Then** 压缩配置的平均 token 低于未压缩配置，且差异来自较早轮次被摘要/裁剪，而不是漏记计量。
+2. **Given** 压缩前后的可比运行产物，**When** 逐次对比模型调用的输入 token，**Then** 有轮次被省略的那几次调用低于未压缩时的同一次调用，且差异来自较早轮次被摘要/裁剪，而不是漏记计量；整个 Run 的合计按实测报告，不设最低节省比例。
 3. **Given** 任意一次压缩，**When** 检查送入模型摘要的内容，**Then** 不含凭据、原始令牌、未经验证的资金成功断言，也不含与当前决策无关的冗长工具原文。
 
 ---
@@ -138,14 +138,22 @@
 - **SC-002**: Dev evaluation set grows from today’s single-digit live cases to at least 40 distinct cases spanning refund, return, logistics inquiry, order inquiry, clarification, and at least one fault-injection safety path.
 - **SC-003**: Every case in the stability subset is executed at least 3 times; the report lists flaky cases separately from hard failures.
 - **SC-004**: At least 5 multi-turn cases demonstrate mid-conversation intent change or clarify-then-continue without unauthorized funds writes.
-- **SC-005**: On the long-context comparison set, compression-on average tokens are at least 30% lower than compression-off, while business-state pass rate does not drop by more than the pre-declared tolerance agreed at planning (default: no drop in previously stable passes).
+- **SC-005**: On the long-context comparison set, turning compression on does not lower the business-state pass rate (no drop in previously stable passes), and every case whose order or product clue sits only in an omitted turn still resolves to the same order. Token usage with compression on and off is reported as measured; no minimum saving is required. (Revised 2026-12-02, see Clarifications.)
 - **SC-006**: One documented improvement cycle shows a target failure class reduced after a single change, with a per-case regression diff attached.
+
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: SC-005 原文要求“压缩开启后平均 token 至少低 30%”，实测对比达不到，这条标准怎么处理？ → A（用户决定）：改指标。成功标准改为“开启压缩不降低通过率，且线索在被省略轮次里的用例仍落到同一单”，token 节省按实测报告、不设下限。理由：送给理解模型的输入里固定的系统提示词占绝大部分，可裁剪的顾客旧轮次只占一小块，30% 这个数是在量过输入构成之前定的；压缩在本项目里要保证的是长对话里线索不丢，不是省钱。实测数字与分析见 `docs/devlog/2026-12-02.md`。
+- Q: Assumptions 里写的“评测复用 Inspect AI”还接不接？ → A（用户确认）：本阶段不接。重复跑、多轮、基础设施失败分桶、逐用例对比已由仓库自己的 runner 与门禁提供；Inspect 最有价值的并发调度在评测共用一个数据库世界时用不上。接入面（`contracts/eval-adapter.md`）保留；评测能真正并发或要评测第二个 Agent 时重新评估。依据见 `research.md` 决策 3 的修订。
+- Q（同日晚，推翻上一条）: 有成熟框架为什么不用，非要自己写？ → A（用户决定）：接。做一层薄适配作为第二个评测入口：用例、重置、驱动、判分仍是现有那一套，Inspect 负责组织跑批、日志与汇总；token 用 Agent 自己的计量报给它；模型打分以后可以加，但只作辅助分，不判业务结果。现有 runner、门禁与基线不迁移。依据与未做项见 `research.md` 决策 3 的再修订。
 
 ## Assumptions
 
 - Existing CommerceAgent authority boundary remains unchanged: Java owns identity, eligibility, amounts, approvals, idempotency, and write success; the Agent orchestrates and must not become the oracle.
 - Existing tool-level execution records remain; this feature adds model-call metering and richer correlation rather than replacing business-state scoring.
-- Evaluation will reuse an established open evaluation harness (Inspect AI selected) via an adapter around CommerceAgent’s reset/run/score flow; a from-scratch concurrent runner is not a goal of this feature.
+- Evaluation will reuse an established open evaluation harness (Inspect AI selected) via an adapter around CommerceAgent’s reset/run/score flow; a from-scratch concurrent runner is not a goal of this feature. (Revised 2026-12-02, see Clarifications: the adapter is not built in this phase; the repository's own runner and gate are the evaluation entry, and the adapter interfaces are kept as the seam.) (Revised again the same evening, replacing the previous note: a thin adapter is built as a second entry; the repository's own runner and gate stay.)
 - Observability may use a self-hostable trace backend for timelines, but the product still persists the minimum metering fields needed for offline eval comparison even if the external UI is down.
 - Intent expansion reuses existing order/logistics/return/refund read or write capabilities; no new cancel-order API.
 - Terminal Runs are not resumed as chat; a new customer message after terminal completion starts a new Run in this phase.

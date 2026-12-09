@@ -12,7 +12,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-
 from app.agent.state import (
     AgentState,
     PrincipalContext,
@@ -90,6 +89,42 @@ def test_a_verified_success_says_so_with_the_id() -> None:
     assert message is not None
     assert "refund-001" in message
     assert "权威校验" in message
+
+
+def test_a_verified_return_is_not_described_as_a_refund() -> None:
+    """The run wrote a return, so "退款已创建" would be a false statement about money."""
+    state = make_state(
+        verification={"status": VerificationStatus.VERIFIED_SUCCESS, "resource_id": "return-001"},
+        write_intent={
+            "action": "CREATE_RETURN_REQUEST",
+            "target_id": "order-003",
+            "idempotency_key": "return-key-001",
+            "request_fingerprint": "0" * 64,
+        },
+    )
+
+    message = _final_message(RunStatus.COMPLETED, state)
+
+    assert message is not None
+    assert "退货申请已创建" in message
+    assert "退款" not in message
+
+
+def test_a_denied_return_does_not_report_a_denied_refund() -> None:
+    state = make_state(
+        verification={"status": VerificationStatus.VERIFIED_FAILURE},
+        write_intent={
+            "action": "CREATE_RETURN_REQUEST",
+            "target_id": "order-003",
+            "idempotency_key": "return-key-002",
+            "request_fingerprint": "1" * 64,
+        },
+    )
+
+    message = _final_message(RunStatus.COMPLETED, state)
+
+    assert message is not None
+    assert "没有这笔退货" in message
 
 
 def test_a_verified_failure_does_not_read_as_a_failure_to_try() -> None:

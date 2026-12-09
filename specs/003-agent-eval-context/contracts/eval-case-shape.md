@@ -1,6 +1,6 @@
 # Contract Notes: Eval Case Shape
 
-评测用例与结果的逻辑契约。物理文件可继续用 YAML/JSON；跑批入口目标为 Inspect AI Task，但判分语义不变。
+评测用例与结果的逻辑契约。物理文件可继续用 YAML/JSON；跑批入口原定为 Inspect AI Task，2026-12-02 起改为仓库自己的 `eval/runner.py`（`research.md` 决策 3 的修订），同日晚又加了 Inspect AI 作为第二个入口（再修订）；两个入口读同一份用例，判分语义不变。
 
 ## 1. Case document
 

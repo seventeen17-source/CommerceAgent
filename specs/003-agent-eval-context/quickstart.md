@@ -34,7 +34,7 @@ git rev-parse origin/dev/002-commerce-after-sales-mvp
 1. 两个不同 fixture 世界的 case 先后 reset+run，互不串基线
 2. `repeat: 3` 的 case 产出 3 条 attempt
 3. 人为关掉 eval profile 或重置口，确认结果为 `infrastructure` 且不计入通过率
-4. Inspect 入口能跑通至少 1 个 CommerceAgent sample（具体命令在接入任务锁定版本后写入本文件）
+4. ~~Inspect 入口能跑通至少 1 个 CommerceAgent sample~~ —— 2026-12-02 起不适用：本阶段不接 Inspect（`research.md` 决策 3 的修订），评测入口是 `eval/runner.py` 与 `eval/tools/gate.py`。2026-12-02 晚再修订：这一条重新适用，入口是 `eval/inspect_tasks/run.py`（用法见 `eval/README.md`）；是否已在真实服务上跑通，见 `tasks.md` 的 T128
 
 ### P3 — Turns + intents
 
@@ -45,7 +45,7 @@ git rev-parse origin/dev/002-commerce-after-sales-mvp
 ### P4 — Compression
 
 1. 同一长对话集：compression off vs on
-2. 平均 token 下降 ≥30%；稳定通过集无无解释回退
+2. 稳定通过集无回退；线索在被省略轮次里的用例仍落到同一单；token 按实测报告（不设最低节省比例，SC-005 于 2026-12-02 修订）
 3. 抽查送入摘要模型的内容：无凭据、无未验证资金成功断言
 
 ### P5 — Closed loop

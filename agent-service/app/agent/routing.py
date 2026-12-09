@@ -35,7 +35,13 @@ from app.agent.evidence_routing import (
 )
 from app.agent.failure_policy import repeated_no_progress
 from app.agent.request_understanding import READ_ONLY_INTENTS, RequestIntent
-from app.agent.state import AgentState, RunStatus, VerificationStatus, WriteStatus
+from app.agent.state import (
+    AgentState,
+    RunStatus,
+    VerificationStatus,
+    WriteStatus,
+    clarification_gap,
+)
 
 __all__ = [
     "MONEY_GRANTING_ACTIONS",
@@ -47,8 +53,14 @@ __all__ = [
     "Node",
     "SafeStopReason",
     "TerminalDecision",
+    "ask_or_hand_off",
     "budget_exhausted",
+    "clarification_exhausted",
+    "clarification_handoff_due",
+    "clarifications_asked",
+    "conversation_handoff_reason",
     "eligibility_handoff",
+    "follow_ups_without_progress",
     "handoff_reason_for",
     "is_read_only",
     "route_after_decision",
@@ -102,6 +114,12 @@ class SafeStopReason(StrEnum):
     VERIFICATION_UNKNOWN = "VERIFICATION_UNKNOWN"
     REPEATED_NO_PROGRESS = "REPEATED_NO_PROGRESS"
     MANUAL_REVIEW_REQUIRED = "MANUAL_REVIEW_REQUIRED"
+    #: The run asked the customer as often as it may and still cannot tell what to do, and the
+    #: handoff ticket could not be confirmed. With a confirmed ticket the run ends ``ESCALATED``.
+    CLARIFICATION_EXHAUSTED = "CLARIFICATION_EXHAUSTED"
+    #: The customer asked for a person and the handoff ticket could not be confirmed. With a
+    #: confirmed ticket the run ends ``ESCALATED``.
+    CUSTOMER_REQUESTED_HUMAN = "CUSTOMER_REQUESTED_HUMAN"
     #: The model gave no usable answer inside its retry and deadline budget (timeout, 5xx, or a
     #: reply that could not be read). Both model stages run before any write, so stopping here
     #: leaves no business state behind; the failed call itself is a row in ``agent.llm_calls``.
@@ -245,6 +263,82 @@ def budget_exhausted(state: AgentState) -> bool:
     return state.step_count >= state.max_steps
 
 
+def clarifications_asked(state: AgentState) -> int:
+    """How many times this run has already stopped to ask the customer.
+
+    Derived, not counted. A follow-up is only accepted while the run is waiting for one, so every
+    turn after the first answers exactly one question. A separate counter would have to be written
+    by the node that parks the run, and that node's payload is the one the runtime does not persist:
+    the count would be right in a test and stuck at zero in production.
+    """
+    return len(state.turns) - 1
+
+
+def follow_ups_without_progress(state: AgentState) -> int:
+    """How many follow-ups in a row, this one included, left the run no closer to acting.
+
+    ``stalled_follow_ups`` stops at the previous question, because the turn being worked on could
+    not be judged when it was stored. Its verdict is added here from the same measure, so the
+    stored half and the live half cannot disagree about what progress is.
+    """
+    if state.gap_when_asked is None:
+        # The opening message: nothing has been asked, so nothing has gone unanswered.
+        return 0
+    if clarification_gap(state) < state.gap_when_asked:
+        return 0
+    return state.stalled_follow_ups + 1
+
+
+def clarification_exhausted(state: AgentState) -> bool:
+    """Whether asking again has stopped being worth it.
+
+    Two limits, each for one failure. Follow-ups in a row that narrowed nothing say that another
+    question will not help. The total says the conversation has gone on long enough even though
+    each answer helped a little - without it, progress of one order per turn never ends.
+    """
+    return (
+        follow_ups_without_progress(state) >= state.max_clarifications
+        or clarifications_asked(state) >= state.max_total_clarifications
+    )
+
+
+def clarification_handoff_due(state: AgentState) -> bool:
+    """Whether the run is out of questions *and* still has nothing it can act on.
+
+    The second half matters: a run that asked three times and was then told the order has done its
+    job, and must finish on what it did rather than on how long it took to get there.
+    """
+    undecided = state.intent is None or state.intent == RequestIntent.UNKNOWN.value
+    return clarification_exhausted(state) and (undecided or state.resolved_order_id is None)
+
+
+def conversation_handoff_reason(state: AgentState) -> SafeStopReason | None:
+    """Why this run goes to a person without Java having said so, or ``None`` if it does not.
+
+    One answer for the three places that need it - the edge that sends the run to the handoff
+    node, the node that files the ticket, and the terminal decision - so they cannot disagree
+    about whether a handoff is happening or what it is called. Being asked comes first: a customer
+    who wants a person gets one whatever else is true of the run.
+    """
+    if state.human_requested:
+        return SafeStopReason.CUSTOMER_REQUESTED_HUMAN
+    if clarification_handoff_due(state):
+        return SafeStopReason.CLARIFICATION_EXHAUSTED
+    return None
+
+
+def ask_or_hand_off(state: AgentState) -> Node:
+    """Where a run goes when only the customer can supply what is missing.
+
+    Asking again is right until it stops working. Past the allowance another question costs the
+    customer a turn and the run a model call with no reason to expect a different answer, so a
+    person takes over instead.
+    """
+    if clarification_exhausted(state):
+        return Node.ESCALATE_OR_SAFE_STOP
+    return Node.WAITING_USER
+
+
 def safe_stop_reason_for(
     state: AgentState, decision: Decision | None = None
 ) -> SafeStopReason | None:
@@ -324,8 +418,12 @@ def route_after_understand(state: AgentState, decision: Decision | None = None) 
         return Node.FINALIZE
     if safe_stop_reason_for(state, decision) is not None:
         return Node.SAFE_STOP
+    if state.human_requested:
+        # Before anything is looked up or asked: the customer has said who they want to talk to,
+        # and another question from us is the thing they are trying to get away from.
+        return Node.ESCALATE_OR_SAFE_STOP
     if state.intent is None or state.intent == RequestIntent.UNKNOWN.value:
-        return Node.WAITING_USER
+        return ask_or_hand_off(state)
     return Node.RESOLVE_ORDER
 
 
@@ -347,9 +445,9 @@ def route_after_resolve_order(state: AgentState, decision: Decision | None = Non
             return Node.FINALIZE
         return Node.DECIDE_EVIDENCE
     if state.clue_matched_nothing:
-        return Node.WAITING_USER
+        return ask_or_hand_off(state)
     if len(state.candidate_order_ids) >= 2:
-        return Node.WAITING_USER
+        return ask_or_hand_off(state)
     # Unresolved with nothing to ask about: the node must have declared ORDER_UNRESOLVED. Refusing
     # here keeps the routing table total even if it did not.
     return Node.SAFE_STOP
@@ -522,6 +620,13 @@ def terminal_decision_for(state: AgentState) -> TerminalDecision:
         return TerminalDecision(
             status=RunStatus.SAFE_STOP, reason=SafeStopReason.MANUAL_REVIEW_REQUIRED
         )
+    handoff = conversation_handoff_reason(state)
+    if handoff is not None:
+        # ``ESCALATED`` says a person has this now, so it needs the ticket Java confirmed. Without
+        # one the run stops and says why, rather than promising a handoff nobody received.
+        if state.support_ticket_id is not None:
+            return TerminalDecision(status=RunStatus.ESCALATED)
+        return TerminalDecision(status=RunStatus.SAFE_STOP, reason=handoff)
     if verification is VerificationStatus.VERIFIED_SUCCESS:
         return TerminalDecision(status=RunStatus.COMPLETED)
     if verification is VerificationStatus.VERIFIED_FAILURE:

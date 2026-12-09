@@ -120,6 +120,9 @@ def build_populated_state() -> AgentState:
             )
         ],
         step_count=1,
+        questions_asked=[
+            {"after_turn": 0, "kind": "ORDER_AMBIGUOUS", "candidate_order_ids": ["order-001"]}
+        ],
         write=WriteOutcome(
             status=WriteStatus.SUCCEEDED,
             action="CREATE_REFUND_REQUEST",

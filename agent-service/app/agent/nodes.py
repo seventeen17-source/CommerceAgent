@@ -11,12 +11,13 @@ touches a field, and the only field it can influence is the untrusted `user_requ
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from json import dumps
 from typing import Protocol
 
 from app.agent.approval_execution import ApprovalTools, request_human_approval
+from app.agent.compression import CompressionBudget, carry_clues, compress_turns
 from app.agent.eligibility_execution import (
     US1_ELIGIBILITY_REASON_CODE,
     EligibilityTools,
@@ -29,6 +30,7 @@ from app.agent.evidence_routing import (
     EvidenceAction,
     EvidenceDecisionModel,
     EvidenceReasonCode,
+    EvidenceToolName,
     NextEvidenceProposal,
     build_evidence_routing_context,
     decide_next_evidence,
@@ -62,7 +64,10 @@ from app.agent.routing import (
     Node,
     SafeStopReason,
     TerminalDecision,
+    clarifications_asked,
+    conversation_handoff_reason,
     eligibility_handoff,
+    follow_ups_without_progress,
     safe_stop_reason_for,
     terminal_decision_for,
 )
@@ -84,6 +89,7 @@ from app.agent.verify_business_state import (
 )
 from app.clients.models import TicketResult
 from app.llm.openai_compatible import ModelClientError, ModelConfigurationError
+from app.llm.usage import LlmCallSite, llm_call_site
 from app.tools.models import ToolEnvelope
 from app.tools.registry import ToolRegistry
 
@@ -136,6 +142,9 @@ class GraphDeps:
     #: build these nodes without a store; production always wires one, because ``build_agent_graph``
     #: will not build without it.
     record_trace: TraceSink | None = None
+    #: When set, older customer turns may be left out of what the understanding model is shown.
+    #: ``None`` shows every turn, which is what a run did before compression existed.
+    compression: CompressionBudget | None = None
 
 
 def spend_one_step(state: AgentState) -> AgentState:
@@ -179,11 +188,20 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
         model-supplied id is a clue about which order to ask Java about, not authority over it.
         """
         state = spend_one_step(graph["state"])
+        shown: Sequence[str] = [turn.text for turn in state.turns]
+        omitted = 0
+        if deps.compression is not None:
+            view = compress_turns(shown, budget=deps.compression)
+            shown, omitted = view.shown, view.omitted
+        site = LlmCallSite(
+            step_index=state.step_count, turns_shown=len(shown), turns_omitted=omitted
+        )
         try:
-            understood = await understand_request(
-                render_conversation([turn.text for turn in state.turns]),
-                model=deps.understanding,
-            )
+            with llm_call_site(site):
+                understood = await understand_request(
+                    render_conversation(shown, omitted=omitted),
+                    model=deps.understanding,
+                )
         except ModelConfigurationError:
             # A missing key or base URL is our deployment being wrong, not the provider having a
             # bad minute. It must stay loud: recording it as a safe stop would make a broken
@@ -204,16 +222,39 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
             ).value
         # Downstream nodes read the interpretation, so it has to carry the goal the run settled on
         # rather than the latest message's reading alone.
-        understood = UnderstoodRequest.model_validate({**understood.model_dump(), "intent": intent})
+        clue, product_hint = carry_clues(
+            read_order_id=understood.mentioned_order_id,
+            read_product_hint=understood.mentioned_product_hint,
+            kept_order_id=state.order_id_clue,
+            kept_product_hint=state.product_hint_clue,
+            turns_were_omitted=omitted > 0,
+        )
+        understood = UnderstoodRequest.model_validate(
+            {
+                **understood.model_dump(),
+                "intent": intent,
+                "mentioned_order_id": clue,
+                "mentioned_product_hint": product_hint,
+            }
+        )
         state = keep_facts_drop_authorisation(state, new_intent=intent)
-        clue = understood.mentioned_order_id
+        # Remembered whether or not anything was left out this time: the turn a clue came from may
+        # be the one a later call is not shown.
+        remembered = {
+            "order_id_clue": clue or state.order_id_clue,
+            "product_hint_clue": product_hint or state.product_hint_clue,
+            # Not once a write has gone out: that run finishes by verifying what it did, and a
+            # handoff in its place would leave the write unaccounted for.
+            "human_requested": understood.asks_for_human and not write_was_issued(state),
+        }
         if clue is None:
-            moved = advance(state, intent=intent)
+            moved = advance(state, intent=intent, **remembered)
         else:
             moved = advance(
                 state,
                 intent=intent,
                 candidate_order_ids=[clue],
+                **remembered,
             )
         # The interpretation is carried in the control plane, not the payload: it is re-derived on
         # resume and must never sit next to authoritative facts as if it were one.
@@ -282,6 +323,20 @@ def build_read_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
     return {Node.UNDERSTAND: understand, Node.RESOLVE_ORDER: resolve_order}
 
 
+#: Questions whose answer is one known read. The order question is absent because the order read
+#: that resolved the order already answered it.
+_READ_NAMED_BY_QUESTION: dict[str, tuple[EvidenceToolName, EvidenceReasonCode]] = {
+    RequestIntent.LOGISTICS_INQUIRY.value: (
+        "get_logistics",
+        EvidenceReasonCode.NEED_LOGISTICS_STATE,
+    ),
+    RequestIntent.AFTER_SALES_INQUIRY.value: (
+        "get_after_sales_status",
+        EvidenceReasonCode.NEED_AFTER_SALES_STATE,
+    ),
+}
+
+
 def build_evidence_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
     """Build the evidence loop: propose one read, authorize it, execute it.
 
@@ -306,24 +361,24 @@ def build_evidence_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
                 decision=Decision(safe_stop_reason=SafeStopReason.EVIDENCE_CONTEXT_MISSING),
             )
 
-        if state.intent == RequestIntent.LOGISTICS_INQUIRY.value:
+        named = _READ_NAMED_BY_QUESTION.get(state.intent or "")
+        if named is not None:
             # The question names the read, so there is nothing for a model to weigh. The proposal
             # still goes through the same guard as a model's would.
+            tool, reason = named
             guard = guard_evidence_proposal(
-                NextEvidenceProposal(
-                    action=EvidenceAction.CALL_TOOL,
-                    tool="get_logistics",
-                    reasonCode=EvidenceReasonCode.NEED_LOGISTICS_STATE,
-                ),
+                NextEvidenceProposal(action=EvidenceAction.CALL_TOOL, tool=tool, reasonCode=reason),
                 resolved_order_id=state.resolved_order_id,
                 observed_evidence_types={item.evidence_type for item in state.evidence},
                 registry=deps.registry,
+                intent=state.intent,
             )
             return GraphUpdate(state=state, decision=Decision(guard=guard))
 
         context = build_evidence_routing_context(understood, order=order, evidence=state.evidence)
         try:
-            proposal = await decide_next_evidence(context, model=deps.evidence_model)
+            with llm_call_site(LlmCallSite(step_index=state.step_count)):
+                proposal = await decide_next_evidence(context, model=deps.evidence_model)
         except ModelConfigurationError:
             raise
         except ModelClientError:
@@ -339,6 +394,7 @@ def build_evidence_nodes(deps: GraphDeps) -> dict[Node, GraphNode]:
             resolved_order_id=state.resolved_order_id,
             observed_evidence_types={item.evidence_type for item in state.evidence},
             registry=deps.registry,
+            intent=state.intent,
         )
         return GraphUpdate(state=state, decision=Decision(guard=guard))
 
@@ -725,8 +781,21 @@ def build_lifecycle_nodes(
         """
         state = graph["state"]
         snapshot = state.eligibility
-        if snapshot is None or snapshot.allowed_action != "MANUAL_REVIEW" or snapshot.eligible:
-            raise ValueError("escalate_or_safe_stop requires authoritative MANUAL_REVIEW")
+        manual_review = (
+            snapshot is not None
+            and snapshot.allowed_action == "MANUAL_REVIEW"
+            and not snapshot.eligible
+        )
+        handoff = conversation_handoff_reason(state)
+        if not manual_review and handoff is None:
+            # Three things may send a run to a person: Java saying a human must decide, the
+            # customer asking for one, or the run being out of questions with nothing to act on.
+            # Anything else arriving here is a routing mistake, and a ticket for it would be a
+            # handoff nobody asked for.
+            raise ValueError(
+                "escalate_or_safe_stop requires authoritative MANUAL_REVIEW, "
+                "a customer asking for a person, or an exhausted clarification allowance"
+            )
         if tools is None:
             # Unit harnesses with no configured write dependency must not forge a ticket.
             return GraphUpdate(state=state, decision=Decision())
@@ -735,6 +804,11 @@ def build_lifecycle_nodes(
             return GraphUpdate(state=state, decision=Decision())
 
         state = spend_one_step(state)
+
+        if handoff is not None:
+            # Asked-for and out-of-questions handoffs come first: Java's verdict is about one
+            # order's eligibility, and neither of these is waiting on it.
+            return await hand_off_conversation(state, tools, handoff)
 
         # No raw LLM messages or arbitrary evidence.data go into the request.
         # Use only the Java eligibility verdict and structured evidence type names.
@@ -786,6 +860,69 @@ def build_lifecycle_nodes(
                 "category": "AFTER_SALES_ESCALATION",
                 "reasonCode": "MANUAL_REVIEW_REQUIRED",
                 "evidenceTypes": evidence_types,
+            },
+        )
+        history = [
+            *state.tool_history,
+            ToolHistoryEntry(
+                step_index=state.step_count,
+                tool_name="create_support_ticket",
+                success=result.success,
+                error_code=result.error_code,
+                retryable=False,
+                trace_id=result.trace_id,
+            ),
+        ]
+        ticket = result.data
+        if not result.success or ticket is None or ticket.status != "OPEN":
+            return GraphUpdate(state=advance(state, tool_history=history), decision=Decision())
+        return GraphUpdate(
+            state=advance(state, tool_history=history, support_ticket_id=ticket.ticket_id),
+            decision=Decision(),
+        )
+
+    async def hand_off_conversation(
+        state: AgentState, tools: SupportTicketTools, reason: SafeStopReason
+    ) -> GraphUpdate:
+        """Open a ticket for a run that goes to a person because of how the conversation went.
+
+        Either the customer asked for one, or the run asked as often as it may and still cannot
+        act. ``reason`` says which, and is the ticket's reason code.
+
+        The ticket carries counts and the run id, not the conversation: copying what the customer
+        wrote into a second system would give it a second set of access rules. The text stays with
+        the run, and whoever works the ticket follows the run id to it through the SUPPORT-only
+        conversation read in ``app.api.operations``, for as long as retention keeps an
+        ``ESCALATED`` run's payload.
+        """
+        reason_code = reason.value
+        facts = {
+            "reasonCode": reason_code,
+            "clarificationsAsked": clarifications_asked(state),
+            "followUpsWithoutProgress": follow_ups_without_progress(state),
+            "customerTurns": len(state.turns),
+            "intent": state.intent,
+            "candidateOrderCount": len(state.candidate_order_ids),
+        }
+        # The order is passed only when Java already confirmed it belongs to this customer. A
+        # candidate is a guess, and a ticket filed against a guess points a person at it.
+        result = await tools.create_support_ticket(
+            run_id=str(state.run_id),
+            order_id=state.resolved_order_id,
+            category="AFTER_SALES_ESCALATION",
+            reason_code=reason_code,
+            evidence_summary=dumps(facts, separators=(",", ":"), ensure_ascii=True),
+        )
+        report_tool_call(
+            record_trace,
+            step_index=state.step_count,
+            tool_name="create_support_ticket",
+            envelope=result,
+            input_summary={
+                "runId": str(state.run_id),
+                "orderId": state.resolved_order_id,
+                "category": "AFTER_SALES_ESCALATION",
+                **facts,
             },
         )
         history = [

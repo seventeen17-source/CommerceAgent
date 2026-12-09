@@ -23,7 +23,7 @@ from app.agent.graph import CompiledGraph, GraphState
 from app.agent.routing import Decision, Node, TerminalDecision
 from app.agent.state import AgentState, RunStatus, WriteIntent, WriteOutcome, advance
 from app.agent.tool_tracing import ToolCallFacts, build_trace_record
-from app.llm.usage import LlmUsage
+from app.llm.usage import LlmUsage, current_llm_call_site
 from app.tools.models import ToolRisk
 from app.trace.checkpoint import RunRecord, Transition
 from app.trace.errors import RunStoreError, RunVersionConflictError, TerminalRunError
@@ -145,11 +145,16 @@ class RunSession:
         id and the store are this session's. The adapter measures and nothing else, so a model
         client that only speaks HTTP never learns which run it is spending on - and a shared client
         cannot mis-attribute one run's tokens to another.
+
+        The step comes from the node that is making the call, not from this session's last
+        checkpoint: a node spends its step on entry and checkpoints on exit, so during the call the
+        stored count is still the previous step's.
         """
         self._store.record_llm_call(
             run_id=self._record.run_id,
             purpose=purpose,
             usage=usage,
+            site=current_llm_call_site(),
         )
 
     def finish(

@@ -87,11 +87,25 @@ _ROUTERS: Final[dict[Node, Callable[[AgentState, Decision | None], Node]]] = {
 #: readable and a router that returns something unexpected fails at compile time instead of
 #: silently reaching a node the design never allowed.
 _CONDITIONAL_TARGETS: Final[dict[Node, frozenset[Node]]] = {
+    # Both asking edges can also hand off: a run that has asked as often as it may goes to a person
+    # instead of asking again.
     Node.UNDERSTAND: frozenset(
-        {Node.RESOLVE_ORDER, Node.WAITING_USER, Node.SAFE_STOP, Node.FINALIZE}
+        {
+            Node.RESOLVE_ORDER,
+            Node.WAITING_USER,
+            Node.ESCALATE_OR_SAFE_STOP,
+            Node.SAFE_STOP,
+            Node.FINALIZE,
+        }
     ),
     Node.RESOLVE_ORDER: frozenset(
-        {Node.DECIDE_EVIDENCE, Node.WAITING_USER, Node.SAFE_STOP, Node.FINALIZE}
+        {
+            Node.DECIDE_EVIDENCE,
+            Node.WAITING_USER,
+            Node.ESCALATE_OR_SAFE_STOP,
+            Node.SAFE_STOP,
+            Node.FINALIZE,
+        }
     ),
     Node.DECIDE_EVIDENCE: frozenset(
         {Node.EXECUTE_EVIDENCE, Node.CHECK_ELIGIBILITY, Node.SAFE_STOP, Node.FINALIZE}

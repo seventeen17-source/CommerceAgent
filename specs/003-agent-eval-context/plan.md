@@ -8,6 +8,10 @@
 
 在 CommerceAgent 内把已有“业务状态判分 + 机制断言 + 故障注入”评测，补成可规模化闭环：先给每次 LLM 调用补上可持久化的计量与可观测；再让夹具按用例实例隔离并接入 Inspect AI；然后把单字符串请求升级为多轮上下文并扩展意图（退款 / 退货 / 查物流 / 查订单）；最后做受约束的上下文压缩，并用一次失败归因→单点修改→回归对比收口。独立通用 harness 仓库延期。
 
+> **修订（2026-12-02）**：本阶段不接 Inspect AI。下文凡写“Inspect”之处（Primary Dependencies、Storage、Testing、`eval/inspect_tasks/`、接口映射表里的 Inspect Solver / Scorer、P2 阶段描述）均按 `research.md` 决策 3 的修订理解：评测入口是仓库自己的 `eval/runner.py` 与 `eval/tools/gate.py`，`contracts/eval-adapter.md` 的接口形状保留为接缝。原文不逐处改写，以保留当时的计划。
+>
+> **再修订（2026-12-02 晚，取代上一条）**：接了一层薄适配（`eval/inspect_tasks/`，依赖 `inspect-ai==0.3.294` 在 `agent-service/pyproject.toml` 的 `eval` 依赖组），作为第二个入口；`eval/runner.py` 与 `eval/tools/gate.py` 不迁移。下文的 Inspect 字样按 `research.md` 决策 3 的再修订理解，其中接口映射表里“Solver / Scorer 各对应一个接口”的拆法没有照做。
+
 ## Technical Context
 
 **Language/Version**: Python 3.13（`agent-service`）、Java 21 / Spring Boot 4.1.1（`commerce-backend`）、YAML/JSON 数据集
@@ -22,7 +26,7 @@
 
 **Project Type**: 既有单体仓库内的 Agent Runtime + Eval 能力扩展（非新微服务）
 
-**Performance Goals**: P1 后成功模型调用 100% 有 token；稳定子集每案 ≥3 次；压缩对比集平均 token ≥30% 下降且稳定通过集零回退（SC-005 默认）
+**Performance Goals**: P1 后成功模型调用 100% 有 token；稳定子集每案 ≥3 次；压缩对比集稳定通过集零回退、线索在被省略轮次里的用例仍落到同一单，token 按实测报告、不设最低节省比例（SC-005，2026-12-02 修订，原为“平均 token ≥30% 下降”）
 
 **Constraints**: Constitution：资金/资格 oracle 仍是 Java 业务状态；Judge 不得做资金裁判；Multi-Agent / 独立 SaaS harness 不做；机密与决策无关字段不得进摘要模型
 

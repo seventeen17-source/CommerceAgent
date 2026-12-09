@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 
@@ -324,6 +325,46 @@ async def test_the_request_is_measured_so_encoding_damage_is_visible() -> None:
     # Four CJK characters cost three bytes each, so the byte count must exceed the char count.
     # Sending through a codepage that replaces them with '?' would make the two numbers equal.
     assert usage.request_utf8_bytes - usage.request_chars >= 8
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [200, 400])
+async def test_every_report_says_which_prompt_was_sent_and_how_long_the_input_was(
+    status: int,
+) -> None:
+    """A failed call is stamped too: "which prompt was it" matters most when the call went wrong."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status,
+            json={
+                "choices": [{"message": {"content": json.dumps({"intent": "UNKNOWN"})}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 5},
+            },
+        )
+
+    reported: list[LlmUsage] = []
+    async with OpenAICompatibleJsonClient(
+        base_url="https://model.test/v1",
+        api_key=SecretStr("unit-test-secret"),
+        model_name="test-model",
+        max_attempts=1,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        try:
+            await client.complete_json(
+                system_prompt="你是售后助手",
+                user_prompt="我要退款",
+                on_usage=reported.append,
+            )
+        except ModelClientError:
+            assert status == 400
+
+    assert len(reported) == 1
+    assert reported[0].system_prompt_sha256 == hashlib.sha256("你是售后助手".encode()).hexdigest()
+    assert reported[0].user_prompt_chars == 4
+    # A count and a hash only: the customer's words are not carried in the measurement.
+    assert "我要退款" not in repr(reported[0])
 
 
 @pytest.mark.asyncio

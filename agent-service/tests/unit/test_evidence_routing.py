@@ -96,6 +96,68 @@ def test_guard_blocks_duplicate_logistics_read_to_prevent_no_progress_loop() -> 
     assert decision.reason_code == "EVIDENCE_ALREADY_PRESENT"
 
 
+def _after_sales_proposal() -> NextEvidenceProposal:
+    return NextEvidenceProposal.model_validate(
+        {
+            "action": "CALL_TOOL",
+            "tool": "get_after_sales_status",
+            "reasonCode": "NEED_AFTER_SALES_STATE",
+        }
+    )
+
+
+def test_a_tool_must_come_with_its_own_reason() -> None:
+    with pytest.raises(ValidationError):
+        NextEvidenceProposal.model_validate(
+            {
+                "action": "CALL_TOOL",
+                "tool": "get_after_sales_status",
+                "reasonCode": "NEED_LOGISTICS_STATE",
+            }
+        )
+
+
+def test_guard_allows_after_sales_read_for_a_progress_question() -> None:
+    decision = guard_evidence_proposal(
+        _after_sales_proposal(),
+        resolved_order_id="order-001",
+        observed_evidence_types={"ORDER"},
+        registry=ToolRegistry(),
+        intent="AFTER_SALES_INQUIRY",
+    )
+
+    assert decision.status is EvidenceGuardStatus.ALLOWED
+    assert decision.tool == "get_after_sales_status"
+
+
+@pytest.mark.parametrize("intent", ["REFUND_REQUEST", "LOGISTICS_INQUIRY", None])
+def test_guard_denies_after_sales_read_to_every_other_goal(intent: str | None) -> None:
+    """During a refund this read belongs to write recovery, scoped to its own idempotency key."""
+    decision = guard_evidence_proposal(
+        _after_sales_proposal(),
+        resolved_order_id="order-001",
+        observed_evidence_types={"ORDER"},
+        registry=ToolRegistry(),
+        intent=intent,
+    )
+
+    assert decision.status is EvidenceGuardStatus.DENIED
+    assert decision.reason_code == "TOOL_NOT_ALLOWED_FOR_INTENT"
+
+
+def test_guard_blocks_a_second_after_sales_read() -> None:
+    decision = guard_evidence_proposal(
+        _after_sales_proposal(),
+        resolved_order_id="order-001",
+        observed_evidence_types={"ORDER", "AFTER_SALES"},
+        registry=ToolRegistry(),
+        intent="AFTER_SALES_INQUIRY",
+    )
+
+    assert decision.status is EvidenceGuardStatus.DENIED
+    assert decision.reason_code == "EVIDENCE_ALREADY_PRESENT"
+
+
 def test_ready_for_eligibility_does_not_mean_eligible() -> None:
     proposal = NextEvidenceProposal.model_validate(
         {

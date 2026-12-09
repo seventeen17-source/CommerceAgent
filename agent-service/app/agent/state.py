@@ -51,6 +51,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.agent.ask_clarification import clarification_for
 from app.security.secrets import SensitiveStateError, validate_persistable
 
 #: Control characters (CR/LF/TAB) are rejected anywhere in a machine-produced identifier. This is a
@@ -296,6 +297,22 @@ class VerificationOutcome(BaseModel):
         return value
 
 
+class AskedQuestion(BaseModel):
+    """One question the run put to the customer before stopping to wait.
+
+    The run never writes a question as prose: what it publishes is a kind and the orders to choose
+    from (``app.agent.ask_clarification``), and the client words it. So that is what is kept - the
+    question as it was actually asked, not a sentence composed afterwards.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    #: Index of the customer turn this question followed.
+    after_turn: int = Field(ge=0)
+    kind: Identifier
+    candidate_order_ids: list[Identifier] = Field(default_factory=list)
+
+
 class AgentState(BaseModel):
     """Single explicit state object shared by all nodes of one Agent run."""
 
@@ -318,6 +335,12 @@ class AgentState(BaseModel):
     #: would make "the clue matched nothing" look like "one order was resolved".
     clue_matched_nothing: bool = False
     resolved_order_id: Identifier | None = None
+    #: The order id and the product the customer has named so far, as read from their messages.
+    #: Untrusted, like the text they came from: an id here still has to be confirmed by Java and a
+    #: hint only narrows. Kept so that a turn left out of a later model call does not take the clue
+    #: with it (see ``app.agent.compression``).
+    order_id_clue: Identifier | None = None
+    product_hint_clue: str | None = Field(default=None, max_length=64)
 
     evidence: list[EvidenceItem] = Field(default_factory=list)
     eligibility: EligibilitySnapshot | None = None
@@ -335,6 +358,26 @@ class AgentState(BaseModel):
     max_steps: int = Field(default=12, ge=1)
     retry_count: int = Field(default=0, ge=0)
     max_retries: int = Field(default=2, ge=0)
+    #: When a run that would ask again is handed to a person instead. ``max_clarifications`` is how
+    #: many follow-ups in a row may leave it no closer to an order it can act on;
+    #: ``max_total_clarifications`` bounds the questions altogether, so that a little progress
+    #: every turn cannot keep a run asking for ever.
+    max_clarifications: int = Field(default=3, ge=1)
+    max_total_clarifications: int = Field(default=6, ge=1)
+    #: Bookkeeping for the first of those, written by ``append_user_turn`` and by nothing else:
+    #: how far the run was from acting when it last asked (``clarification_gap``), and how many
+    #: follow-ups in a row had left it no closer by then. The follow-up being worked on is not in
+    #: either; ``routing.follow_ups_without_progress`` adds it. ``None`` means "has not asked yet",
+    #: which is also how a checkpoint written before these existed reads.
+    gap_when_asked: int | None = Field(default=None, ge=0)
+    stalled_follow_ups: int = Field(default=0, ge=0)
+    #: What the run asked the customer, in order, each tied to the turn it followed. Also written
+    #: by ``append_user_turn`` alone. Kept for the person who takes the run over: the customer's
+    #: turns read as a monologue without the questions they were answering.
+    questions_asked: list[AskedQuestion] = Field(default_factory=list)
+    #: The customer asked, in so many words, to be put through to a person. Set by the
+    #: understanding step from the latest message; routing hands the run off on it.
+    human_requested: bool = False
 
     write: WriteOutcome = Field(default_factory=WriteOutcome)
     # Durable write-ahead intent (T022): persisted before the request is sent, so a resumed run
@@ -428,19 +471,100 @@ def advance(state: AgentState, /, **changes: Any) -> AgentState:
     return AgentState.model_validate({**state.model_dump(), **changes})
 
 
+#: ``RequestIntent.UNKNOWN.value``, spelled out because that module imports this one.
+_UNDECIDED_INTENT = "UNKNOWN"
+#: Gaps for a run with no list of orders to choose from. Larger than any list a question can
+#: show, and ordered: knowing what the customer wants is closer than not knowing.
+_GAP_NO_ORDER_IN_SIGHT = 999
+_GAP_NO_GOAL = 1000
+
+
+def clarification_gap(state: AgentState) -> int:
+    """How far the run is from an order it can act on. Smaller is closer; zero is there.
+
+    Read only from what the run established - the goal it settled on and what Java returned for
+    the orders - never from a model's opinion of whether the customer was helpful. That keeps
+    "this follow-up got us nowhere" a fact two people can check and get the same answer.
+
+    A clue that matched nothing counts as no order in sight even though a fallback list came
+    back with it: that list is everything the customer has, which is where the run started.
+    """
+    if state.intent is None or state.intent == _UNDECIDED_INTENT:
+        return _GAP_NO_GOAL
+    if state.resolved_order_id is not None:
+        return 0
+    if state.clue_matched_nothing or len(state.candidate_order_ids) < 2:
+        return _GAP_NO_ORDER_IN_SIGHT
+    return len(state.candidate_order_ids)
+
+
 def append_user_turn(state: AgentState, text: str) -> AgentState:
     """Return ``state`` with one more customer turn, and ``user_request`` rebuilt to match.
 
     The only way a follow-up may enter the state. Changing ``user_request`` alone is refused by
     :meth:`AgentState.turns_and_request_agree`, so a message cannot reach the model without also
     being recorded as the turn it was.
+
+    It also settles the question this turn answers. ``state`` here is exactly what the run knew
+    when it asked, so this is the one moment the previous follow-up can be judged: closer than
+    the question before it, or not. It is done here rather than in the node that parks the run
+    because that node's payload is the one the runtime does not persist.
     """
     turns = [
         *(turn.model_dump() for turn in state.turns),
         {"index": len(state.turns), "role": TurnRole.USER.value, "text": text},
     ]
+    gap = clarification_gap(state)
+    if state.gap_when_asked is None or gap < state.gap_when_asked:
+        stalled = 0
+    else:
+        stalled = state.stalled_follow_ups + 1
+    questions = [question.model_dump() for question in state.questions_asked]
+    # The same function the run view publishes the question from, on the same facts, so what is
+    # recorded is what the customer was shown. A wait nothing explains published no question, and
+    # records none.
+    question = clarification_for(
+        waiting_for_user=True,
+        intent=state.intent,
+        clue_matched_nothing=state.clue_matched_nothing,
+        candidate_order_ids=state.candidate_order_ids,
+    )
+    if question is not None:
+        questions.append(
+            {
+                "after_turn": len(state.turns) - 1,
+                "kind": question.kind,
+                "candidate_order_ids": list(question.candidate_order_ids),
+            }
+        )
     return advance(
         state,
         turns=turns,
         user_request=USER_TURN_SEPARATOR.join(str(turn["text"]) for turn in turns),
+        gap_when_asked=gap,
+        stalled_follow_ups=stalled,
+        questions_asked=questions,
     )
+
+
+def grant_turn_budget(state: AgentState, *, per_turn: int, run_total: int) -> AgentState:
+    """Return ``state`` allowed ``per_turn`` more steps for a new turn, up to ``run_total``.
+
+    The step budget exists to stop a walk that is going round in circles, and a walk starts with
+    each customer message. Charging every turn to one allowance instead made the conversation
+    itself the thing that ran out: six short messages spent it, and the turn that finally named the
+    order was refused the steps to act on it.
+
+    ``step_count`` is not reset. It is also the position of each tool call in the trace, and two
+    calls at the same position could not be told apart.
+
+    ``run_total`` is what keeps this bounded. Each turn costs at least one model call, so without a
+    ceiling the only limit on a run's cost would be how many messages fit in the request. At the
+    ceiling nothing is added, and the next edge stops the run as it always has.
+    """
+    if per_turn < 1 or run_total < 1:
+        raise ValueError("step allowances must be at least 1")
+    allowed = min(state.step_count + per_turn, run_total)
+    # Never lowered: a run keeps whatever it was created with, and an allowance below
+    # ``step_count`` would make the state invalid rather than stopped.
+    return advance(state, max_steps=max(state.max_steps, allowed))

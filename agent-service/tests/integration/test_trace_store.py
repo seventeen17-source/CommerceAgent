@@ -41,7 +41,7 @@ from app.agent.state import (
     WriteOutcome,
     WriteStatus,
 )
-from app.llm.usage import LlmUsage, LlmUsageSource
+from app.llm.usage import LlmCallSite, LlmUsage, LlmUsageSource
 from app.security.secrets import SensitiveStateError
 from app.trace.checkpoint import (
     ResumeRequest,
@@ -1030,6 +1030,95 @@ def test_llm_calls_keep_unknown_usage_visible(
                 "usage_source": "UNAVAILABLE",
             },
         ]
+    finally:
+        store.delete_run(state.run_id)
+
+
+def test_llm_calls_and_tool_calls_line_up_by_step(
+    connection_factory: ConnectionFactory,
+) -> None:
+    """Model and Tool rows are written at different moments; the step is what orders them.
+
+    The rows are inserted out of order on purpose. Sorted by ``created_at`` the Tool call would
+    come first; sorted by step the timeline reads the way the run actually went.
+    """
+    store = PostgresRunStore(connection_factory)
+    state = build_state()
+    prompt_sha256 = "a" * 64
+    try:
+        create_run(store, state)
+        store.record_tool_trace(
+            ToolTraceRecord(
+                run_id=state.run_id,
+                step_index=2,
+                tool_name="get_order",
+                risk_level=RiskLevel.LOW,
+                status=ToolTraceStatus.SUCCESS,
+                trace_id="c1b2c3d4e5f60718293a4b5c6d7e8f93",
+            )
+        )
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="EVIDENCE_ROUTING",
+            usage=LlmUsage(
+                model_name="test-model",
+                latency_ms=7,
+                source=LlmUsageSource.UNAVAILABLE,
+                system_prompt_sha256=prompt_sha256,
+                user_prompt_chars=120,
+            ),
+            site=LlmCallSite(step_index=3),
+        )
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=LlmUsage(
+                model_name="test-model",
+                latency_ms=42,
+                source=LlmUsageSource.UNAVAILABLE,
+                system_prompt_sha256=prompt_sha256,
+                user_prompt_chars=31,
+            ),
+            site=LlmCallSite(step_index=1, turns_shown=2, turns_omitted=4),
+        )
+        # No call site: the step stays unknown instead of being guessed.
+        store.record_llm_call(
+            run_id=state.run_id,
+            purpose="REQUEST_UNDERSTANDING",
+            usage=LlmUsage(
+                model_name="test-model", latency_ms=1, source=LlmUsageSource.UNAVAILABLE
+            ),
+        )
+
+        with connection_factory() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT step_index, kind, name FROM agent.v_run_timeline"
+                    " WHERE run_id = %s ORDER BY step_index NULLS LAST, created_at",
+                    (state.run_id,),
+                )
+                timeline = cursor.fetchall()
+                cursor.execute(
+                    "SELECT step_index, system_prompt_sha256, user_prompt_chars,"
+                    " turns_shown, turns_omitted"
+                    " FROM agent.llm_calls WHERE run_id = %s AND step_index = 1",
+                    (state.run_id,),
+                )
+                understanding = cursor.fetchone()
+
+        assert timeline == [
+            {"step_index": 1, "kind": "MODEL", "name": "REQUEST_UNDERSTANDING"},
+            {"step_index": 2, "kind": "TOOL", "name": "get_order"},
+            {"step_index": 3, "kind": "MODEL", "name": "EVIDENCE_ROUTING"},
+            {"step_index": None, "kind": "MODEL", "name": "REQUEST_UNDERSTANDING"},
+        ]
+        assert understanding == {
+            "step_index": 1,
+            "system_prompt_sha256": prompt_sha256,
+            "user_prompt_chars": 31,
+            "turns_shown": 2,
+            "turns_omitted": 4,
+        }
     finally:
         store.delete_run(state.run_id)
 

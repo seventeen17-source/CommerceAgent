@@ -28,7 +28,7 @@ from typing import Any, Protocol
 import httpx
 from pydantic import SecretStr
 
-from app.llm.usage import LlmUsageSink, parse_llm_usage
+from app.llm.usage import LlmUsage, LlmUsageSink, parse_llm_usage
 
 __all__ = [
     "JsonObjectModel",
@@ -208,6 +208,9 @@ class OpenAICompatibleJsonClient:
         if self._enable_thinking is not None:
             body["enable_thinking"] = self._enable_thinking
         request_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        on_usage = _with_prompt_shape(
+            on_usage, system_prompt=system_prompt, user_prompt=user_prompt
+        )
 
         started = time.perf_counter()
         attempts = 0
@@ -408,6 +411,25 @@ class OpenAICompatibleJsonClient:
                 attempts=attempts,
             )
         )
+
+
+def _with_prompt_shape(
+    sink: LlmUsageSink | None, *, system_prompt: str, user_prompt: str
+) -> LlmUsageSink | None:
+    """Stamp every report of one call with which prompt it used and how long its input was.
+
+    Wrapped once per call rather than passed to each report: a call can be reported from seven
+    places, and a report that forgot the stamp would read as "no prompt was sent".
+    """
+    if sink is None:
+        return None
+    prompt_sha256 = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()
+    user_chars = len(user_prompt)
+
+    def stamped(usage: LlmUsage) -> None:
+        sink(replace(usage, system_prompt_sha256=prompt_sha256, user_prompt_chars=user_chars))
+
+    return stamped
 
 
 class _JsonUnreadable(Exception):

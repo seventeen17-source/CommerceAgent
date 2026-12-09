@@ -4,14 +4,18 @@ The requirement T017 states is "terminal run detail must not grow without bound"
 run must still be locatable from its trace". Those pull in opposite directions, and the answer is
 the policy in this module: what is reclaimed depends on *why* the run ended.
 
-Two retention bands
--------------------
+Three retention bands
+---------------------
 ==============================  =============  =================  =====================
 Run status                      Keep state     Keep tool traces   Why
 ==============================  =============  =================  =====================
-``COMPLETED`` / ``ESCALATED``   7 days         no                 Outcome is on the run row;
+``COMPLETED``                   7 days         no                 Outcome is on the run row;
                                                                   step detail is only
                                                                   interesting right after.
+``ESCALATED``                   30 days        no                 A person works the ticket
+                                                                  from what the customer
+                                                                  wrote, and the run holds
+                                                                  the only copy of it.
 ``FAILED`` / ``SAFE_STOP``      90 days        yes                The runs Eval and a human
                                                                   re-open; ``run_id +
                                                                   step_index + trace_id``
@@ -84,12 +88,14 @@ class RetentionPolicy:
     """
 
     completed_state_hours: int = 24 * 7
+    escalated_state_hours: int = 24 * 30
     failed_state_hours: int = 24 * 90
     failed_trace_hours: int = 24 * 90
 
     def __post_init__(self) -> None:
         if (
             self.completed_state_hours < 1
+            or self.escalated_state_hours < 1
             or self.failed_state_hours < 1
             or self.failed_trace_hours < 1
         ):
@@ -106,6 +112,10 @@ class RetentionPolicy:
         if status in FAILED_STATUSES:
             return CompactionDecision(
                 retain_state=True, retain_tool_trace=True, hours=self.failed_state_hours
+            )
+        if status is RunStatus.ESCALATED:
+            return CompactionDecision(
+                retain_state=False, retain_tool_trace=False, hours=self.escalated_state_hours
             )
         return CompactionDecision(
             retain_state=False, retain_tool_trace=False, hours=self.completed_state_hours
@@ -131,6 +141,7 @@ _SELECT_CANDIDATES = """
       AND (
             (status = ANY(%(failed_statuses)s) AND started_at < %(failed_cutoff)s)
          OR (status = ANY(%(completed_statuses)s) AND started_at < %(completed_cutoff)s)
+         OR (status = %(escalated_status)s AND started_at < %(escalated_cutoff)s)
       )
     ORDER BY started_at
     LIMIT %(batch_size)s
@@ -158,6 +169,7 @@ def sweep_terminal_runs(
 
     completed_cutoff = reference - timedelta(hours=active_policy.completed_state_hours)
     failed_cutoff = reference - timedelta(hours=active_policy.failed_state_hours)
+    escalated_cutoff = reference - timedelta(hours=active_policy.escalated_state_hours)
 
     with connection_factory() as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -167,10 +179,14 @@ def sweep_terminal_runs(
                 "completed_statuses": [
                     status.value
                     for status in RunStatus
-                    if status not in FAILED_STATUSES and status not in _RESUMABLE_STATUSES
+                    if status not in FAILED_STATUSES
+                    and status not in _RESUMABLE_STATUSES
+                    and status is not RunStatus.ESCALATED
                 ],
+                "escalated_status": RunStatus.ESCALATED.value,
                 "failed_cutoff": failed_cutoff,
                 "completed_cutoff": completed_cutoff,
+                "escalated_cutoff": escalated_cutoff,
                 "batch_size": batch_size,
             },
         )

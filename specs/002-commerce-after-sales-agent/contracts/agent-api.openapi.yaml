@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CommerceAgent Agent API
-  version: 0.2.5
+  version: 0.2.6
 servers:
   - url: http://agent-service:8000/api/v1
 paths:
@@ -65,6 +65,27 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /agent/operations/runs/{runId}/conversation:
+    get:
+      summary: Read what the customer wrote in a handed-off run (SUPPORT, read-only)
+      description: >-
+        SUPPORT only, role checked before any read; an APPROVER or CUSTOMER receives 403
+        ACCESS_DENIED. Only a run that ended ESCALATED has a conversation to read here; any other
+        status is 409 CONVERSATION_NOT_AVAILABLE. Returns the customer's messages and the questions
+        the run asked, in order, and nothing the run collected. Once retention has reclaimed the payload, turns is empty and
+        checkpointCompactedAt says when.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The customer's messages, in order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunConversation' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /agent/runs:
     post:
       summary: Create an Agent run from a natural-language after-sales request
@@ -270,6 +291,51 @@ components:
           type: [string, 'null']
           format: date-time
         errorCode: { type: [string, 'null'] }
+    RunConversation:
+      type: object
+      additionalProperties: false
+      required: [runId, status, turns, questions]
+      properties:
+        runId: { type: string }
+        status:
+          type: string
+          enum: [ESCALATED]
+        supportTicketId: { type: [string, 'null'] }
+        questions:
+          description: >-
+            What the run asked the customer, in order. afterTurn is the index of the customer turn
+            the question followed. A question is a kind plus the orders offered, exactly as
+            AgentRunView.clarification published it; the run never worded it as a sentence. Empty
+            for a run stored before questions were recorded.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [afterTurn, kind, candidateOrderIds]
+            properties:
+              afterTurn: { type: integer, minimum: 0 }
+              kind:
+                type: string
+                enum: [INTENT_UNKNOWN, ORDER_AMBIGUOUS, ORDER_NO_MATCH]
+              candidateOrderIds:
+                type: array
+                items: { type: string }
+        turns:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [index, role, text]
+            properties:
+              index: { type: integer, minimum: 0 }
+              role:
+                type: string
+                enum: [USER]
+              text: { type: string }
+        checkpointCompactedAt:
+          description: When retention reclaimed this run's payload, or null while it is still held.
+          type: [string, 'null']
+          format: date-time
     RunEvent:
       type: object
       required: [eventType, timestamp]

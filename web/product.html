@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CommerceAgent · Agent Runtime Console</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!--
+      Console 的独立入口（T106 起）。
+
+      为什么是独立 html 而不是 index.html：
+      仓库里已有一份在途的 `src/App.tsx` + `src/features/workspace/*`（未提交、未验收），本入口刻意与它零共享文件，
+      避免边做边冲突。dev 下 Vite 会直接服务本文件：http://127.0.0.1:5173/product.html#/console/…
+      收敛计划：待旧外壳处置确定后，把 index.html 指向本入口，路由即可变为设计要求的 `/#/console/...`。
+    -->
+    <script type="module" src="/src/product/main.tsx"></script>
+  </body>
+</html>

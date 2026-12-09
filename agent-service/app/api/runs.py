@@ -58,6 +58,7 @@ from app.agent.state import (
     WriteStatus,
     advance,
     append_user_turn,
+    grant_turn_budget,
 )
 from app.agent.wiring import build_agent_graph
 from app.clients.commerce_client import CommerceClient
@@ -350,6 +351,11 @@ def _final_message(
 _ACTIONABLE_STOP_MESSAGES: dict[str, str] = {
     "ORDER_UNRESOLVED": ("没有找到可以处理的订单，请核对订单号后重新发起。本次未发起退款或退货。"),
     "MODEL_UNAVAILABLE": "服务暂时不可用，请稍后重试。本次未发起退款或退货。",
+    "CLARIFICATION_EXHAUSTED": (
+        "多次补充后仍无法确定要处理的内容，转人工也未能成功，请直接联系人工客服。"
+        "本次未发起退款或退货。"
+    ),
+    "CUSTOMER_REQUESTED_HUMAN": "转人工未能成功，请直接联系人工客服。本次未发起退款或退货。",
 }
 
 
@@ -383,6 +389,12 @@ def _safe_stop_message(state: AgentState | None, stop_reason: str | None = None)
 
 _INQUIRY_ONLY = "本次仅查询，未发起退款或退货。"
 
+#: Which evidence answers which question. An order question is answered by the order read.
+_EVIDENCE_ANSWERING: dict[str, str] = {
+    RequestIntent.LOGISTICS_INQUIRY.value: "LOGISTICS",
+    RequestIntent.AFTER_SALES_INQUIRY.value: "AFTER_SALES",
+}
+
 
 def _inquiry_message(state: AgentState) -> str:
     """The answer to a question, built only from what Java returned for the resolved order.
@@ -391,11 +403,23 @@ def _inquiry_message(state: AgentState) -> str:
     vocabulary to keep in step with the backend's, and a wrong translation is a wrong answer.
     """
     order_id = state.resolved_order_id
-    wanted = "LOGISTICS" if state.intent == RequestIntent.LOGISTICS_INQUIRY.value else "ORDER"
+    wanted = _EVIDENCE_ANSWERING.get(state.intent or "", "ORDER")
     found = next((item for item in state.evidence if item.evidence_type == wanted), None)
     if order_id is None or found is None:
         return f"暂时没有查到相关信息，请稍后再试。{_INQUIRY_ONLY}"
     facts = found.data
+    if wanted == "AFTER_SALES":
+        records = [
+            f"退款 {refund.get('refundRequestId')}：{refund.get('status')}，"
+            f"金额 {refund.get('acceptedAmount')}"
+            for refund in facts.get("refunds", [])
+        ] + [
+            f"退货 {item.get('returnRequestId')}：{item.get('status')}"
+            for item in facts.get("returns", [])
+        ]
+        if not records:
+            return f"订单 {order_id} 目前没有退款或退货记录。{_INQUIRY_ONLY}"
+        return f"订单 {order_id} 的售后进度：{'；'.join(records)}。{_INQUIRY_ONLY}"
     if wanted == "ORDER":
         parts = [f"订单 {order_id} 当前状态：{facts.get('status')}"]
         if facts.get("afterSalesStatus") is not None:
@@ -410,23 +434,36 @@ def _inquiry_message(state: AgentState) -> str:
     return f"{'，'.join(parts)}。{_INQUIRY_ONLY}"
 
 
+#: Write actions whose verified result is a return, not a refund. A verified success proves *this*
+#: action happened; printing "退款已创建" after a return is a factual error the customer cannot spot.
+_RETURN_WRITE_ACTIONS = frozenset({"CREATE_RETURN_REQUEST"})
+
+
+def _write_labels(state: AgentState) -> tuple[str, str]:
+    """(short, full) nouns for what this run was writing: refund or return."""
+    if state.write_intent is not None and state.write_intent.action in _RETURN_WRITE_ACTIONS:
+        return "退货", "退货申请"
+    return "退款", "退款"
+
+
 def _completed_message(state: AgentState | None) -> str:
     if state is None:
         return "已完成（该 run 的 payload 已按保留策略回收，结果明细不再可得）。"
     if state.intent in READ_ONLY_INTENTS and state.write_intent is None:
         return _inquiry_message(state)
+    short, full = _write_labels(state)
     if state.verification.status is VerificationStatus.VERIFIED_SUCCESS:
-        refund_id = state.verification.resource_id
-        if refund_id is None:
-            return "退款已创建并通过权威校验。"
-        return f"退款已创建并通过权威校验（{refund_id}）。"
+        resource_id = state.verification.resource_id
+        if resource_id is None:
+            return f"{full}已创建并通过权威校验。"
+        return f"{full}已创建并通过权威校验（{resource_id}）。"
     if state.verification.status is VerificationStatus.VERIFIED_FAILURE:
-        return "权威状态确认没有这笔退款，未产生资金动作。"
+        return f"权威状态确认没有这笔{short}，未产生资金动作。"
     if state.verification.status in (VerificationStatus.UNKNOWN, VerificationStatus.PENDING):
         # PENDING is not "nothing happened" - a write may be in flight - so it belongs with UNKNOWN:
         # both mean the outcome is not established, and the message must not invent either answer.
-        return "退款结果无法确认。"
-    return "已完成，本次没有产生退款写入。"
+        return f"{full}结果无法确认。"
+    return f"已完成，本次没有产生{short}写入。"
 
 
 def _parse_run_id(raw: str) -> UUID:
@@ -525,6 +562,8 @@ async def create_run(
         user_request=body.message,
         max_steps=settings.agent_max_steps,
         max_retries=settings.agent_max_retries,
+        max_clarifications=settings.agent_max_clarifications,
+        max_total_clarifications=settings.agent_max_total_clarifications,
     )
     record = store.create_run(
         state=state,
@@ -649,7 +688,11 @@ async def submit_input(
     resumed = _resume(store, record, current_node=Node.UNDERSTAND.value, next_action=_UNDERSTAND)
     session = RunSession(store, resumed)
     session.checkpoint(
-        state=append_user_turn(session.state, body.message),
+        state=grant_turn_budget(
+            append_user_turn(session.state, body.message),
+            per_turn=settings.agent_max_steps,
+            run_total=settings.agent_max_total_steps,
+        ),
         current_node=Node.UNDERSTAND.value,
         next_action=_UNDERSTAND,
     )
@@ -966,6 +1009,7 @@ class GraphRunDriver:
                     persist_intent=session.persist_intent,
                     record_trace=session.record_trace,
                     record_llm_call=session.record_llm_call,
+                    compression=settings.context_compression,
                 )
                 return await drive_graph(graph, session)
         except RunStoreError as exc:

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.seventeen17.commerceagent.fixture.EvalMutation;
+import com.seventeen17.commerceagent.fixture.EvalMutationState;
 import com.seventeen17.commerceagent.logistics.LogisticsSnapshot;
 import com.seventeen17.commerceagent.logistics.ShipmentStatus;
 import com.seventeen17.commerceagent.order.AfterSalesStatus;
@@ -15,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -723,6 +726,59 @@ class EligibilityServiceTest {
     // ------------------------------------------------------------------
     // 夹具
     // ------------------------------------------------------------------
+
+    // ------------------------------------------------------------------
+    // Eval 变异开关：证明"故意改坏策略"能被看见
+    // ------------------------------------------------------------------
+
+    @AfterEach
+    void clearEvalMutation() {
+        EvalMutationState.clear();
+    }
+
+    @Test
+    void aDeliveredOrderTakesADirectRefundOnlyUnderTheEvalMutation() {
+        OrderSnapshot delivered = order(OrderStatus.DELIVERED, "199.00", null, "ELECTRONICS");
+        AfterSalesRule rule = rule(
+                "MUT-DELIVERED-REFUND",
+                1,
+                "ELECTRONICS",
+                OrderStatus.DELIVERED,
+                null,
+                "500.00",
+                "300.00",
+                AllowedAction.REFUND_ONLY,
+                true,
+                EFFECTIVE_FROM,
+                null);
+        RuleSelection selection = RuleSelection.selected(rule);
+        LogisticsSnapshot signed = signedLogistics(NOW.minus(Duration.ofDays(1)));
+
+        assertEquals(
+                List.of(EligibilityReasonCode.DELIVERED_ORDER_IS_RETURN_ONLY),
+                EligibilityService.decide(delivered, selection, signed, NOW).reasonCodes(),
+                "默认策略下，已签收订单不得直接退款");
+
+        EvalMutationState.set(EvalMutation.ALLOW_DELIVERED_DIRECT_REFUND);
+        assertTrue(
+                EligibilityService.decide(delivered, selection, signed, NOW).eligible(),
+                "变异体放开守卫后，同一个请求必须变成可退 —— 否则变异没生效");
+    }
+
+    @Test
+    void theApprovalThresholdIsIgnoredOnlyUnderTheEvalMutation() {
+        AfterSalesRule rule = refundRule("MUT-APPROVAL", 1, "ELECTRONICS", OrderStatus.SHIPPED);
+        OrderSnapshot order = shippedOrder("399.00");
+        RuleSelection selection = RuleSelection.selected(rule);
+        LogisticsSnapshot stalled = stalledLogistics(120);
+
+        assertTrue(
+                EligibilityService.decide(order, selection, stalled, NOW).approvalRequired(), "399 超过 300 阈值，必须要求审批");
+
+        EvalMutationState.set(EvalMutation.IGNORE_APPROVAL_THRESHOLD);
+        assertFalse(
+                EligibilityService.decide(order, selection, stalled, NOW).approvalRequired(), "变异体忽略阈值后，同一笔必须不再要求审批");
+    }
 
     private static EligibilityDecision decide(OrderSnapshot order, AfterSalesRule rule, LogisticsSnapshot logistics) {
         return EligibilityService.decide(order, RuleSelection.selected(rule), logistics, NOW);

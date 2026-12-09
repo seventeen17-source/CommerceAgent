@@ -1,5 +1,6 @@
 package com.seventeen17.commerceagent.eligibility;
 
+import com.seventeen17.commerceagent.fixture.EvalMutationState;
 import com.seventeen17.commerceagent.logistics.LogisticsService;
 import com.seventeen17.commerceagent.logistics.LogisticsSnapshot;
 import com.seventeen17.commerceagent.order.OrderService;
@@ -243,7 +244,8 @@ public class EligibilityService {
                 // US2 守卫必须排在下面的停滞检查之前：对一张已签收的订单，"停滞时长够不够"根本没有意义，
                 // 先回答那个问题只会给出一条误导性的原因码 —— LOGISTICS_CONFLICTS_WITH_ORDER 描述的是
                 // "订单说 SHIPPED、运单说已签收"，而这里的订单自己就说 DELIVERED。
-                if (deliveredOrderCannotTakeADirectRefund(order, rule.getAllowedAction())) {
+                if (!EvalMutationState.allowsDeliveredDirectRefund()
+                        && deliveredOrderCannotTakeADirectRefund(order, rule.getAllowedAction())) {
                     return denied(rule, EligibilityReasonCode.DELIVERED_ORDER_IS_RETURN_ONLY, now);
                 }
                 // 继续做退款所需的证据与金额校验。
@@ -293,8 +295,9 @@ public class EligibilityService {
             return denied(rule, reasons, EligibilityReasonCode.AMOUNT_EXCEEDS_RULE_LIMIT, now);
         }
 
-        boolean approvalRequired =
-                rule.getApprovalThreshold() != null && refundableAmount.compareTo(rule.getApprovalThreshold()) >= 0;
+        boolean approvalRequired = !EvalMutationState.ignoresApprovalThreshold()
+                && rule.getApprovalThreshold() != null
+                && refundableAmount.compareTo(rule.getApprovalThreshold()) >= 0;
         if (approvalRequired) {
             reasons.add(EligibilityReasonCode.APPROVAL_REQUIRED_BY_AMOUNT);
         }

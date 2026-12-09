@@ -11,18 +11,64 @@ somewhere belongs to the caller that knows which run paid for it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 __all__ = [
     "LlmCallRecorder",
+    "LlmCallSite",
     "LlmUsage",
     "LlmUsageSink",
     "LlmUsageSource",
+    "current_llm_call_site",
+    "llm_call_site",
     "parse_llm_usage",
 ]
+
+
+@dataclass(frozen=True)
+class LlmCallSite:
+    """Where in a run a model call is made, and how much conversation it was shown.
+
+    These are the caller's facts, not the client's: the HTTP client cannot know which step it is
+    serving, and the recorder is bound when the graph is built, before any step exists.
+    """
+
+    #: The run step the call belongs to - the same counter Tool calls are traced under.
+    step_index: int
+    #: Customer turns shown to the model, and the oldest ones left out. ``None`` when the call's
+    #: input is not a conversation.
+    turns_shown: int | None = None
+    turns_omitted: int | None = None
+
+
+_CALL_SITE: ContextVar[LlmCallSite | None] = ContextVar("llm_call_site", default=None)
+
+
+@contextmanager
+def llm_call_site(site: LlmCallSite) -> Iterator[None]:
+    """Declare the call site for model calls made inside the block.
+
+    A context variable rather than a parameter because the path from a node to the recorder runs
+    through the model protocols, and widening every one of them (and every test double) to carry a
+    step would put run bookkeeping into interfaces that only describe what is asked of a model. It
+    is reset on exit, so a call made outside any block records no step instead of the last one.
+    """
+    token = _CALL_SITE.set(site)
+    try:
+        yield
+    finally:
+        _CALL_SITE.reset(token)
+
+
+def current_llm_call_site() -> LlmCallSite | None:
+    """The call site declared around the running code, or ``None`` when there is none."""
+    return _CALL_SITE.get()
+
 
 #: How one already-measured call reaches a sink that does not need to know its purpose.
 type LlmUsageSink = Callable[[LlmUsage], None]
@@ -80,6 +126,10 @@ class LlmUsage:
     request_sha256: str | None = None
     request_chars: int | None = None
     request_utf8_bytes: int | None = None
+    #: Which system prompt was sent, and how long the user-side prompt was. A hash and a count, so
+    #: "the prompt changed" and "the input grew" are answerable without keeping customer text.
+    system_prompt_sha256: str | None = None
+    user_prompt_chars: int | None = None
     #: Why no usable response arrived (``TIMEOUT_READ`` / ``CONNECT_ERROR`` / ...). Mutually
     #: exclusive with ``parse_error``: one says "we never got a body", the other says "the body was
     #: not JSON".

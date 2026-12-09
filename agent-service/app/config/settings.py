@@ -17,6 +17,8 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.agent.compression import CompressionBudget
+
 _AGENT_SERVICE_ROOT = Path(__file__).resolve().parents[2]
 _AGENT_ENV_FILE = _AGENT_SERVICE_ROOT / ".env"
 
@@ -66,11 +68,28 @@ class Settings(BaseSettings):
     # ---- Agent 运行安全预算（run 创建时注入 AgentState，见 T017/T018）----
     # 放在这里而不是写死在 state.py：Eval 需要按 case 收紧预算来验证"步数耗尽则 SAFE_STOP"，
     # 而测试要验证的是机制而不是某个魔数。
-    agent_max_steps: int = 12
+    # agent_max_steps 是**每一轮用户消息**的步数额度：新建 run 时给一份，之后每条追加消息再给一份。
+    # agent_max_total_steps 是整个 run 的总上限：每轮至少调用一次模型，没有它，一个 run 的花费
+    # 就只受“4000 字里能塞多少条消息”限制。到达总上限后不再追加额度，
+    # run 照旧以 BUDGET_EXHAUSTED 停下。
+    agent_max_steps: int = Field(default=12, ge=1)
+    agent_max_total_steps: int = Field(default=60, ge=1)
     agent_max_retries: int = 2
+    # 追问到什么时候改为建工单转人工。两个上限各管一件事：
+    # agent_max_clarifications：连续几条用户回复都没让 run 更接近“确定是哪一单”（问了没用）；
+    # agent_max_total_clarifications：不管有没有进展，一个 run 总共最多问几次（问得太久）。
+    agent_max_clarifications: int = Field(default=3, ge=1)
+    agent_max_total_clarifications: int = Field(default=6, ge=1)
     # 同一用户 60 秒内最多发起多少个 run。每个 run 至少真实调用一次模型，没有上限就等于
     # 任何登录用户都能无限消耗模型费用。30 高于串行评测的节奏（约 12 个/分钟）。
     agent_runs_per_minute: int = Field(default=30, ge=1)
+
+    # ---- 上下文压缩（默认关闭：不开时每次模型调用看到全部用户轮次，行为与此前一致）----
+    # 开启后，用户文本估算超过 CONTEXT_MAX_TOKENS 时从最早的轮次开始整轮省略，
+    # 但最近 CONTEXT_KEEP_RECENT_TURNS 轮永远保留。只影响送给理解模型的内容，存库的对话不变。
+    context_compression_enabled: bool = False
+    context_max_tokens: int = Field(default=300, ge=1)
+    context_keep_recent_turns: int = Field(default=2, ge=1)
 
     # ---- 模型供应商（research.md 决策 15：不写死供应商，但先支持一个 OpenAI-compatible）----
     model_provider: str = "openai"
@@ -91,6 +110,16 @@ class Settings(BaseSettings):
     #: in a small JSON object whose decision lives in code, so ``false`` is the useful setting where
     #: the provider supports it -- measured on qwen3.8-max, roughly 7 s per call became under 2 s.
     model_enable_thinking: bool | None = None
+
+    @property
+    def context_compression(self) -> CompressionBudget | None:
+        """The compression budget when compression is switched on, otherwise ``None``."""
+        if not self.context_compression_enabled:
+            return None
+        return CompressionBudget(
+            max_context_tokens=self.context_max_tokens,
+            keep_recent_turns=self.context_keep_recent_turns,
+        )
 
     @property
     def is_model_api_key_configured(self) -> bool:

@@ -136,7 +136,45 @@ tool 原始 HTTP body
 
 ---
 
-## 7. 与计量的关系
+## 7. 采用的形状：存全量，只压送给模型的视图
+
+§2 的接口写的是“`compress` 返回一份新 state”。采用的形状更窄：**压缩不产生新 state，只决定一次模型调用看到哪些用户轮次**。§1 的三层纪律不变，§2、§3、§5 中与此不同的部分以本节为准。
+
+```python
+@dataclass(frozen=True)
+class CompressionBudget:
+    max_context_tokens: int     # 用户文本估算超过它才开始省略
+    keep_recent_turns: int      # 最近 K 轮永远保留，>= 1
+
+def compress_turns(turns: Sequence[str], *, budget) -> CompressedConversation
+    # shown / omitted / estimated_tokens_before / estimated_tokens_after / did_trim
+
+def carry_clues(*, read_order_id, read_product_hint,
+                kept_order_id, kept_product_hint, turns_were_omitted) -> (order_id, product_hint)
+```
+
+为什么更窄：
+
+- **C 层不可能被改写**：`compress_turns` 的输入只有文本序列，输出也只有文本序列，没有任何路径能把结果写回 `AgentState` 的结构化事实。§6 第 3、4 条因此由结构保证，而不是靠一条运行时检查。
+- **① redact 在上游已发生**：含凭据的文本在成为一轮之前就被 `AgentState` 的整体扫描拒绝，不存在“已入库、待脱敏”的轮次。
+- **② project 在上游已发生**：工具结果与 Agent 回复从不进入理解提示词，证据路由只读固定 4 个字段的投影。可压的只有用户旧轮次。
+- **③ trim 整轮省略**：从最早一轮开始，直到估算不超预算或只剩最近 K 轮。**不截断单轮**——半句话仍是通顺的句子，下游无法发现它被截过。最近 K 轮即使超预算也照发。
+- **④ 不接摘要模型**：没有 `purpose=COMPRESS` 的调用。
+
+省略轮次带来的唯一新风险是**线索丢失**：订单号或商品名可能只出现在被省略的那一轮。处理方式：
+
+- run 自己记住读到过的两条线索：`AgentState.order_id_clue`、`AgentState.product_hint_clue`；
+- 仅当本次确有轮次被省略、且模型这次没读到线索时，用记住的补回；模型读到的新线索优先；
+- 补回的仍然是**线索**：订单号照旧交 Java 按归属确认，只进 `candidate_order_ids`，不进 `resolved_order_id`；
+- 模型被明确告知有 N 条更早的消息未展示，编号接着往后排，剩下的唯一一轮不会被读成“第一句话”。
+
+开关：`CONTEXT_COMPRESSION_ENABLED`（默认 `false`）、`CONTEXT_MAX_TOKENS`、`CONTEXT_KEEP_RECENT_TURNS`。关闭时模型读到的文本与没有压缩时逐字相同。
+
+token 估算（每个中日韩字符 1，其余每 4 个字符 1）只用于决定何时省略；对比开 / 关的实际消耗只能读 `agent.llm_calls` 里供应商返回的数字。
+
+---
+
+## 8. 与计量的关系
 
 - `purpose=COMPRESS` 的模型调用必须写 `ModelCallRecord`（若启用了 ④）
 - 压缩 on/off 对比用 Run 级 token 累加；缺计量则 SC-005 不可宣称

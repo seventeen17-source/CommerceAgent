@@ -15,8 +15,10 @@ from app.agent.state import (
     PrincipalRole,
     RunStatus,
     VerificationStatus,
+    advance,
+    append_user_turn,
 )
-from app.api.operations import get_run, get_trace
+from app.api.operations import get_conversation, get_run, get_trace
 from app.clients.auth import AuthContext
 from app.security.dependencies import AuthenticatedCall
 from app.trace.checkpoint import RunRecord, ToolTraceRecord
@@ -127,6 +129,138 @@ async def test_customer_is_refused_before_any_read_even_for_own_run(endpoint: ob
     assert error.value.status_code == 403
     assert error.value.detail == "ACCESS_DENIED"
     assert store.reads == []
+
+
+def handed_off(*follow_ups: str, compacted: bool = False) -> RunRecord:
+    """A run that ended with a ticket, after the customer sent ``follow_ups``."""
+    state = make_record().to_state()
+    assert state is not None
+    for text in follow_ups:
+        state = append_user_turn(state, text)
+    state = advance(state, support_ticket_id="ticket-001", status=RunStatus.ESCALATED)
+    return RunRecord(
+        run_id=state.run_id,
+        user_id=OWNER,
+        status=RunStatus.ESCALATED,
+        version=9,
+        model_name="stub-model",
+        prompt_version="ops-read-v1",
+        started_at=datetime(2026, 11, 7, tzinfo=UTC),
+        state=None if compacted else state,
+        checkpoint_compacted_at=datetime(2026, 12, 7, tzinfo=UTC) if compacted else None,
+    )
+
+
+@pytest.mark.asyncio
+async def test_support_reads_what_the_customer_wrote_in_a_handed_off_run() -> None:
+    record = handed_off("就那个啊", "你自己看着办吧")
+    store = OperatorStore(record)
+
+    conversation = await get_conversation(str(record.run_id), call(PrincipalRole.SUPPORT), store)
+
+    assert [(turn.index, turn.role, turn.text) for turn in conversation.turns] == [
+        (0, "USER", "My parcel has not moved for a week."),
+        (1, "USER", "就那个啊"),
+        (2, "USER", "你自己看着办吧"),
+    ]
+    assert conversation.support_ticket_id == "ticket-001"
+    assert conversation.status is RunStatus.ESCALATED
+    assert store.reads == ["get_run"]
+    # The wire names are the contract's, and nothing but the conversation is on the wire.
+    assert set(conversation.model_dump(by_alias=True)) == {
+        "runId",
+        "status",
+        "supportTicketId",
+        "turns",
+        "questions",
+        "checkpointCompactedAt",
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_questions_the_run_asked_sit_between_the_turns_they_followed() -> None:
+    """Each follow-up records the question it answers, from what the run knew when it asked."""
+    state = make_record().to_state()
+    assert state is not None
+    # Nothing understood yet, so the first question was "what do you want?".
+    state = append_user_turn(state, "我要退款")
+    # Now the goal is known and two orders fit, so the second was "which order?".
+    state = advance(state, intent="REFUND_REQUEST", candidate_order_ids=["order-101", "order-102"])
+    state = append_user_turn(state, "就那个啊")
+    record = RunRecord(
+        run_id=state.run_id,
+        user_id=OWNER,
+        status=RunStatus.ESCALATED,
+        version=9,
+        model_name="stub-model",
+        prompt_version="ops-read-v1",
+        started_at=datetime(2026, 11, 7, tzinfo=UTC),
+        state=advance(state, support_ticket_id="ticket-001", status=RunStatus.ESCALATED),
+    )
+
+    conversation = await get_conversation(
+        str(record.run_id), call(PrincipalRole.SUPPORT), OperatorStore(record)
+    )
+
+    assert [question.model_dump(by_alias=True) for question in conversation.questions] == [
+        {"afterTurn": 0, "kind": "INTENT_UNKNOWN", "candidateOrderIds": []},
+        {
+            "afterTurn": 1,
+            "kind": "ORDER_AMBIGUOUS",
+            "candidateOrderIds": ["order-101", "order-102"],
+        },
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [PrincipalRole.CUSTOMER, PrincipalRole.APPROVER])
+async def test_only_the_role_that_works_tickets_reads_a_conversation(role: PrincipalRole) -> None:
+    """An approver may replay a run, and still may not read what the customer wrote."""
+    record = handed_off("就那个啊")
+    store = OperatorStore(record)
+
+    with pytest.raises(HTTPException) as error:
+        await get_conversation(str(record.run_id), call(role, user_id=OWNER), store)
+
+    assert error.value.status_code == 403
+    assert error.value.detail == "ACCESS_DENIED"
+    assert store.reads == []
+
+
+@pytest.mark.asyncio
+async def test_a_run_nobody_was_handed_keeps_its_conversation_to_itself() -> None:
+    record = make_record()
+    store = OperatorStore(record)
+
+    with pytest.raises(HTTPException) as error:
+        await get_conversation(str(record.run_id), call(PrincipalRole.SUPPORT), store)
+
+    assert error.value.status_code == 409
+    assert error.value.detail == "CONVERSATION_NOT_AVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_a_reclaimed_conversation_says_it_is_gone_rather_than_empty() -> None:
+    record = handed_off("就那个啊", compacted=True)
+
+    conversation = await get_conversation(
+        str(record.run_id), call(PrincipalRole.SUPPORT), OperatorStore(record)
+    )
+
+    assert conversation.turns == []
+    assert conversation.checkpoint_compacted_at == datetime(2026, 12, 7, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_run_has_no_conversation() -> None:
+    with pytest.raises(HTTPException) as error:
+        await get_conversation(
+            "00000000-0000-4000-8000-000000000000",
+            call(PrincipalRole.SUPPORT),
+            OperatorStore(make_record()),
+        )
+
+    assert error.value.status_code == 404
 
 
 @pytest.mark.asyncio

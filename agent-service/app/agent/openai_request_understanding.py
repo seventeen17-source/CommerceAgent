@@ -59,7 +59,9 @@ class _UnderstandingReply(BaseModel):
     reports_problem: bool = Field(default=False, alias="reportsProblem")
     asks_logistics_status: bool = Field(default=False, alias="asksLogisticsStatus")
     asks_order_status: bool = Field(default=False, alias="asksOrderStatus")
+    asks_after_sales_status: bool = Field(default=False, alias="asksAfterSalesStatus")
     withdraws_earlier_request: bool = Field(default=False, alias="withdrawsEarlierRequest")
+    asks_for_human: bool = Field(default=False, alias="asksForHuman")
     mentions_logistics_problem: bool = Field(alias="mentionsLogisticsProblem")
     mentioned_order_id: str | None = Field(default=None, alias="mentionedOrderId")
     mentioned_product_hint: str | None = Field(default=None, alias="mentionedProductHint")
@@ -80,6 +82,10 @@ Return exactly one JSON object with these fields:
   about a refund or return that was already requested or was refused. Still true when the message
   itself demands the refund in so many words, even next to one of those, or as a fallback ("if you
   cannot do that, refund me").
+  A customer who says they received a purchase and no longer want it ("收到货了，不想要了") is
+  implicitly asking to return that purchase: set true even if they omit the word "return".
+  Do not infer a new action when they explicitly say not to start a return/refund, or when they
+  are only asking how a policy works or checking the status of an earlier request.
 - asksFeasibility: boolean -- the user asks whether an order they placed can be refunded or
   returned. False when the question is about anything other than a refund or return (exchange,
   merging, invoice, address, colour), and false for a general question about what the shop or the
@@ -92,8 +98,16 @@ Return exactly one JSON object with these fields:
   pick a time or a courier, change the address).
 - asksOrderStatus: boolean -- the user asks what state their order is in. False when they ask how
   far a refund or return has got.
+- asksAfterSalesStatus: boolean -- the user asks or chases how far a refund or return they already
+  requested has got: whether it went through, what stage it is at, that the money has not arrived
+  yet, whether the goods they sent back were received. False when they ask for a new refund or
+  return. False for a general question about how refunds work, how long they usually take or where
+  the money goes, when the user does not say they have one in progress ("退款几天到账").
 - withdrawsEarlierRequest: boolean -- the latest message cancels or takes back something the user
   asked for in an earlier message. Always false when there is only one message.
+- asksForHuman: boolean -- the user asks to be put through to a human agent now ("转人工",
+  "我要找人工客服", "换个真人"). False when a person is named only as a fallback ("不行就转人工"),
+  and false for a complaint about the service that does not ask for a person.
 - mentionsLogisticsProblem: boolean
 - mentionedOrderId: string or null
 - mentionedProductHint: string or null -- the product the user is talking about, in their own words
@@ -133,6 +147,10 @@ def derive_intent(payload: dict[str, Any]) -> RequestIntent:
         return RequestIntent.REFUND_REQUEST
     # A question is only read as a question when nothing asked us to act: "快递不动了，我要退款"
     # sets both, and the request is the part that needs doing.
+    # The after-sales question goes before the parcel one: "退货寄回去了，商家收到没" is about the
+    # return, and answering it with the outbound shipment would answer a question nobody asked.
+    if bool(payload.get("asksAfterSalesStatus")):
+        return RequestIntent.AFTER_SALES_INQUIRY
     if bool(payload.get("asksLogisticsStatus")):
         return RequestIntent.LOGISTICS_INQUIRY
     if bool(payload.get("asksOrderStatus")):
@@ -165,6 +183,7 @@ class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
                 "asksFeasibility": reply.asks_feasibility,
                 "asksLogisticsStatus": reply.asks_logistics_status,
                 "asksOrderStatus": reply.asks_order_status,
+                "asksAfterSalesStatus": reply.asks_after_sales_status,
                 "intent": reply.intent,
             }
         )
@@ -176,4 +195,5 @@ class OpenAICompatibleRequestUnderstandingModel(RequestUnderstandingModel):
             "mentionedOrderId": reply.mentioned_order_id,
             "mentionedProductHint": reply.mentioned_product_hint,
             "withdrawsEarlierRequest": reply.withdraws_earlier_request,
+            "asksForHuman": reply.asks_for_human,
         }

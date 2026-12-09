@@ -23,6 +23,11 @@ dev = [
     "redis>=8.2.0",
     "ruff>=0.16.8",
 ]
+eval = [
+    "inspect-ai==0.3.294",
+    "inspect-evals>=0.30.0",
+    "openai>=3.4.0",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

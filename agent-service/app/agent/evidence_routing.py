@@ -12,7 +12,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.agent.request_understanding import UnderstoodRequest
+from app.agent.request_understanding import RequestIntent, UnderstoodRequest
 from app.agent.state import EvidenceItem
 from app.clients.models import OrderSnapshot
 from app.tools.models import ToolRisk
@@ -25,6 +25,7 @@ __all__ = [
     "EvidenceGuardStatus",
     "EvidenceReasonCode",
     "EvidenceRoutingContext",
+    "EvidenceToolName",
     "NextEvidenceProposal",
     "build_evidence_routing_context",
     "decide_next_evidence",
@@ -33,7 +34,7 @@ __all__ = [
 ]
 
 
-EvidenceToolName = Literal["get_logistics"]
+EvidenceToolName = Literal["get_logistics", "get_after_sales_status"]
 
 
 class EvidenceAction(StrEnum):
@@ -47,15 +48,32 @@ class EvidenceReasonCode(StrEnum):
     """Small model-owned explanation vocabulary for routing proposals."""
 
     NEED_LOGISTICS_STATE = "NEED_LOGISTICS_STATE"
+    NEED_AFTER_SALES_STATE = "NEED_AFTER_SALES_STATE"
     ENOUGH_EVIDENCE_FOR_ELIGIBILITY = "ENOUGH_EVIDENCE_FOR_ELIGIBILITY"
 
 
-class NextEvidenceProposal(BaseModel):
-    """Narrow model output for T030 evidence routing.
+_REASON_FOR_TOOL: dict[str, EvidenceReasonCode] = {
+    "get_logistics": EvidenceReasonCode.NEED_LOGISTICS_STATE,
+    "get_after_sales_status": EvidenceReasonCode.NEED_AFTER_SALES_STATE,
+}
 
-    The model-facing Tool set is intentionally smaller than the global T029 registry. Order
-    resolution already happened before this stage, eligibility is a deterministic later node,
-    after-sales status belongs to write recovery, and high-risk writes are never model-routed here.
+#: Which evidence each executable read produces, and the one goal allowed to ask for it. ``None``
+#: means any goal: logistics is evidence for a refund as well as the answer to a parcel question.
+#: After-sales status is only the answer to a progress question; for every other goal it stays with
+#: write recovery, which reads it scoped to its own idempotency key.
+_EVIDENCE_READS: dict[str, tuple[str, str | None]] = {
+    "get_logistics": ("LOGISTICS", None),
+    "get_after_sales_status": ("AFTER_SALES", RequestIntent.AFTER_SALES_INQUIRY.value),
+}
+
+
+class NextEvidenceProposal(BaseModel):
+    """Narrow output for T030 evidence routing.
+
+    The Tool set is intentionally smaller than the global T029 registry. Order resolution already
+    happened before this stage, eligibility is a deterministic later node, and high-risk writes are
+    never routed here. ``get_after_sales_status`` parses, but the guard grants it to one goal only,
+    so a model that proposes it during a refund gets a denial, not a read.
     """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -69,8 +87,9 @@ class NextEvidenceProposal(BaseModel):
         if self.action is EvidenceAction.CALL_TOOL:
             if self.tool is None:
                 raise ValueError("CALL_TOOL requires one evidence tool")
-            if self.reason_code is not EvidenceReasonCode.NEED_LOGISTICS_STATE:
-                raise ValueError("get_logistics requires NEED_LOGISTICS_STATE")
+            expected = _REASON_FOR_TOOL[self.tool]
+            if self.reason_code is not expected:
+                raise ValueError(f"{self.tool} requires {expected.value}")
         else:
             if self.tool is not None:
                 raise ValueError("READY_FOR_ELIGIBILITY cannot carry a tool")
@@ -158,6 +177,7 @@ def guard_evidence_proposal(
     resolved_order_id: str | None,
     observed_evidence_types: set[str],
     registry: ToolRegistry,
+    intent: str | None = None,
 ) -> EvidenceGuardDecision:
     """Authorize only the current evidence-stage action, never business eligibility itself."""
     if resolved_order_id is None:
@@ -178,6 +198,7 @@ def guard_evidence_proposal(
         tool_name,
         observed_evidence_types=observed_evidence_types,
         registry=registry,
+        intent=intent,
     )
     return EvidenceGuardDecision(
         status=raw_guard.status,
@@ -192,6 +213,7 @@ def guard_evidence_tool_name(
     *,
     observed_evidence_types: set[str],
     registry: ToolRegistry,
+    intent: str | None = None,
 ) -> EvidenceGuardDecision:
     """Defense-in-depth guard for even malformed or bypassed model output."""
     try:
@@ -202,10 +224,15 @@ def guard_evidence_tool_name(
     if registration.risk is not ToolRisk.READ_PRIVACY_MEDIUM:
         return _denied(EvidenceAction.CALL_TOOL, tool_name, "HIGH_RISK_TOOL_NOT_ALLOWED")
 
-    if tool_name != "get_logistics":
+    read = _EVIDENCE_READS.get(tool_name)
+    if read is None:
         return _denied(EvidenceAction.CALL_TOOL, tool_name, "TOOL_NOT_ALLOWED_IN_EVIDENCE_STAGE")
+    evidence_type, only_for = read
 
-    if "LOGISTICS" in observed_evidence_types:
+    if only_for is not None and intent != only_for:
+        return _denied(EvidenceAction.CALL_TOOL, tool_name, "TOOL_NOT_ALLOWED_FOR_INTENT")
+
+    if evidence_type in observed_evidence_types:
         return _denied(EvidenceAction.CALL_TOOL, tool_name, "EVIDENCE_ALREADY_PRESENT")
 
     return EvidenceGuardDecision(

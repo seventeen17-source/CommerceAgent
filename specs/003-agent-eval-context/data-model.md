@@ -29,7 +29,7 @@
 
 **不变量**：这些字段不得经“模型摘要”重写。压缩若需要把事实带进 prompt，只能做确定性投影（字段白名单序列化）。
 
-## 3. LLM call（既有 `agent.llm_calls`，V010–V018）
+## 3. LLM call（既有 `agent.llm_calls`，V010–V019）
 
 一次模型调用的可持久化计量。本 feature **沿用**既有表与 `app/llm/usage.py` 的 `LlmUsage`，不另建 `ModelCallRecord`。
 
@@ -42,10 +42,15 @@
 | `latency_ms` / `attempts` | 墙钟耗时 / 传输尝试次数 | `attempts > 1` 表示发生过重试 |
 | `transport_error` / `http_status` / `parse_error` | 失败原因 | 失败调用同样落行 |
 | `request_sha256` / `request_chars` / `request_utf8_bytes` | 输入侧指纹 | 不存 prompt 原文 |
+| `system_prompt_sha256` / `user_prompt_chars` | 输入的形状：用的是哪一版系统提示词、用户侧内容多长 | 只有哈希与计数，不含用户文字；失败调用同样记录 |
+| `turns_shown` / `turns_omitted` | 这次给模型看了几轮、因压缩省略了最早几轮 | 成对出现或成对为空；只有 `REQUEST_UNDERSTANDING` 有值 |
 | `raw_content` / `content_chars` / `content_truncated` | 输出侧证据（截断） | — |
-| `created_at` | 写入时间 | 与工具时间线只能按时间对齐（无步骤序号，见 T164） |
+| `step_index` | 调用发生在 run 的第几步，与 `agent.tool_executions.step_index` 是同一个计数 | 可空：V019 之前的行、以及没有声明调用点的调用为空，不回填、不猜；不设唯一约束（一步可以有多次模型调用） |
+| `created_at` | 写入时间 | 同一步内的先后顺序 |
 
-写入链：`api/runs.py` 把 `RunSession.record_llm_call` 交给 `agent/wiring.py`，两个模型适配器经 `on_usage` 回调各自绑定 `purpose`；适配器不知道 `run_id`。
+写入链：`api/runs.py` 把 `RunSession.record_llm_call` 交给 `agent/wiring.py`，两个模型适配器经 `on_usage` 回调各自绑定 `purpose`；适配器不知道 `run_id`。步骤与轮数由调用模型的节点用 `llm_call_site(...)`（`app/llm/usage.py`）声明，`RunSession` 落库时读取；提示词哈希与字符数由模型客户端盖在每次上报上。
+
+时间线：视图 `agent.v_run_timeline` 把一个 run 的模型调用与工具调用并在一起（`step_index`、`kind` = `MODEL` / `TOOL`、`name`、`outcome`、`latency_ms`、`created_at`），按 `step_index NULLS LAST, created_at` 排序即为执行顺序。
 
 Run 级汇总：**只从视图 `agent.v_run_cost` 派生**（`llm_calls`、`prompt_tokens`、`completion_tokens`、`unknown_usage_calls` 等）。`agent.agent_runs.input_tokens` / `output_tokens` 两列不被任何生产代码写入（只有 2026-09-17 的 8 行种子数据非 0），不是计量事实来源。
 
@@ -92,7 +97,7 @@ Run 级汇总：**只从视图 `agent.v_run_cost` 派生**（`llm_calls`、`prom
 
 ## 7. Intent 词汇（本 feature）
 
-`REFUND_REQUEST` | `RETURN_REQUEST` | `LOGISTICS_INQUIRY` | `ORDER_INQUIRY` | `UNKNOWN`
+`REFUND_REQUEST` | `RETURN_REQUEST` | `LOGISTICS_INQUIRY` | `ORDER_INQUIRY` | `AFTER_SALES_INQUIRY` | `UNKNOWN`
 
 查询类意图不得授权资金写工具；中途改为查询类时，不得完成新意图不再授权的资金写。
 

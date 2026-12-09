@@ -33,6 +33,97 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class FixtureLoaderIntegrationTest {
 
+    @Test
+    void v2RefundControlsSeedDifferentAuthoritativeVerdicts() throws Exception {
+        seedAuthenticatedUser();
+        String token = localJwtIssuer.issue("customer-001");
+
+        mockMvc.perform(post("/internal/eval/fixtures/refund-logistics-moving-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-moving-logistics-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.logistics_events
+                WHERE shipment_id = 'shipment-001'
+                  AND occurred_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '48 hours' AND CURRENT_TIMESTAMP
+                """));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.shipments
+                WHERE id = 'shipment-001'
+                  AND last_event_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '48 hours' AND CURRENT_TIMESTAMP
+                """));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.after_sales_rules
+                WHERE rule_code = 'LOGISTICS_STALLED_REFUND' AND allowed_action = 'REFUND_ONLY'
+                """));
+
+        mockMvc.perform(post("/internal/eval/fixtures/refund-rule-deny-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-rule-deny-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.after_sales_rules
+                WHERE rule_code = 'V2_REFUND_DENIED' AND allowed_action = 'DENY'
+                """));
+        assertEquals(0, count("""
+                SELECT COUNT(*) FROM commerce.after_sales_rules WHERE rule_code = 'LOGISTICS_STALLED_REFUND'
+                """));
+
+        mockMvc.perform(post("/internal/eval/fixtures/refund-existing-created-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-existing-refund-created-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.refund_requests
+                WHERE order_id = 'order-001' AND user_id = 'customer-001' AND status = 'CREATED'
+                """));
+        mockMvc.perform(post("/internal/eval/fixtures/refund-logistics-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        assertEquals(0, count("SELECT COUNT(*) FROM commerce.refund_requests WHERE order_id = 'order-001'"));
+
+        for (String state : new String[] {"completed", "rejected"}) {
+            mockMvc.perform(post("/internal/eval/fixtures/refund-existing-" + state + "-001/reset")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fixtureVersion").value("v2-existing-refund-" + state + "-001"));
+            assertEquals(1, jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM commerce.refund_requests
+                    WHERE order_id = 'order-001' AND status = ?
+                    """, Integer.class, state.toUpperCase(java.util.Locale.ROOT)));
+        }
+
+        mockMvc.perform(post("/internal/eval/fixtures/return-window-expired-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-return-window-expired-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.shipments
+                WHERE id = 'shipment-003'
+                  AND signed_at < CURRENT_TIMESTAMP - INTERVAL '7 days'
+                """));
+        assertEquals(0, count("SELECT COUNT(*) FROM commerce.return_requests WHERE order_id = 'order-003'"));
+
+        mockMvc.perform(post("/internal/eval/fixtures/refund-existing-processing-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-existing-refund-processing-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.refund_requests
+                WHERE order_id = 'order-001' AND user_id = 'customer-001' AND status = 'PROCESSING'
+                """));
+
+        mockMvc.perform(post("/internal/eval/fixtures/return-existing-created-001/reset")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fixtureVersion").value("v2-existing-return-created-001"));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM commerce.return_requests
+                WHERE order_id = 'order-003' AND user_id = 'customer-001' AND status = 'CREATED'
+                """));
+        assertEquals(0, count("SELECT COUNT(*) FROM commerce.refund_requests WHERE order_id = 'order-001'"));
+    }
+
     @Autowired
     private MockMvc mockMvc;
 

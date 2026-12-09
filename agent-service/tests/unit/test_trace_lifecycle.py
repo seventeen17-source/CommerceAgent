@@ -323,6 +323,22 @@ def test_a_successful_terminal_run_gives_up_its_detail(status: RunStatus) -> Non
     assert RetentionPolicy().decision_for(status).retain_state is False
 
 
+def test_a_handed_off_run_keeps_its_conversation_longer_than_a_completed_one() -> None:
+    """Whoever works the ticket reads the customer's words from the run, so a week is too short."""
+    policy = RetentionPolicy()
+
+    escalated = policy.decision_for(RunStatus.ESCALATED)
+
+    assert policy.decision_for(RunStatus.COMPLETED).hours < escalated.hours
+    assert escalated.hours < policy.decision_for(RunStatus.FAILED).hours
+    assert escalated.hours == RetentionPolicy(escalated_state_hours=24 * 30).escalated_state_hours
+
+
+def test_the_handed_off_window_cannot_be_degenerate_either() -> None:
+    with pytest.raises(ValueError, match="at least one hour"):
+        RetentionPolicy(escalated_state_hours=0)
+
+
 @pytest.mark.parametrize("status", sorted(FAILED_STATUSES, key=str))
 def test_a_failed_terminal_run_keeps_its_evidence(status: RunStatus) -> None:
     assert RetentionPolicy().decision_for(status).retain_tool_trace is True

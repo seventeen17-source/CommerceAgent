@@ -2,6 +2,7 @@ import { useState } from 'react'
 import './App.css'
 import { CustomerConsole } from './features/chat/CustomerConsole'
 import { ApprovalCenter } from './features/approval/ApprovalCenter'
+import { HandoffConversation } from './features/support/HandoffConversation'
 import { T016FlowPlayground } from './features/validation/T016FlowPlayground'
 
 /**
@@ -12,7 +13,7 @@ import { T016FlowPlayground } from './features/validation/T016FlowPlayground'
  * switch rather than a router because neither has a URL worth sharing, and the playground stays the
  * default so nothing about the existing verification flow changes.
  */
-type View = 'playground' | 'console' | 'approval'
+type View = 'playground' | 'console' | 'approval' | 'support'
 
 const tab = (active: boolean): React.CSSProperties => ({
   padding: '6px 12px',
@@ -38,13 +39,18 @@ function App() {
         <button style={tab(view === 'approval')} onClick={() => setView('approval')}>
           Approval Center（审批员）
         </button>
+        <button style={tab(view === 'support')} onClick={() => setView('support')}>
+          人工接手（客服）
+        </button>
       </nav>
       {view === 'playground' ? (
         <T016FlowPlayground />
       ) : view === 'console' ? (
         <CustomerConsole />
-      ) : (
+      ) : view === 'approval' ? (
         <ApprovalCenter />
+      ) : (
+        <HandoffConversation />
       )}
     </div>
   )

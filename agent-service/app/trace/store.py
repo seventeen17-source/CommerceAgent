@@ -42,7 +42,7 @@ from uuid import UUID, uuid4
 from psycopg.types.json import Jsonb
 
 from app.agent.state import AgentState, RunStatus, advance
-from app.llm.usage import LlmUsage
+from app.llm.usage import LlmCallSite, LlmUsage
 from app.security.secrets import SensitiveStateError
 from app.trace.checkpoint import (
     INTERRUPTED_STATUSES,
@@ -308,7 +308,9 @@ class RunStore:
     def record_tool_trace(self, trace: ToolTraceRecord) -> None:
         raise NotImplementedError
 
-    def record_llm_call(self, *, run_id: UUID, purpose: str, usage: LlmUsage) -> None:
+    def record_llm_call(
+        self, *, run_id: UUID, purpose: str, usage: LlmUsage, site: LlmCallSite | None = None
+    ) -> None:
         raise NotImplementedError
 
     def list_tool_traces(self, run_id: UUID) -> list[ToolTraceRecord]:
@@ -841,8 +843,13 @@ class PostgresRunStore(RunStore):
                 ),
             )
 
-    def record_llm_call(self, *, run_id: UUID, purpose: str, usage: LlmUsage) -> None:
+    def record_llm_call(
+        self, *, run_id: UUID, purpose: str, usage: LlmUsage, site: LlmCallSite | None = None
+    ) -> None:
         """Persist one model call: what it cost, where the number came from, and what it answered.
+
+        ``site`` places the call in the run. Without one the step is stored as unknown rather than
+        guessed, so such a row sorts by time only and never claims a position it was not given.
 
         ``usage_source`` is written exactly as measured. An absent provider ``usage`` has to stay
         visibly absent -- turning it into ``0`` here would make the cost report cheapest precisely
@@ -860,9 +867,12 @@ class PostgresRunStore(RunStore):
                     latency_ms, usage_source, raw_content, content_chars, content_truncated,
                     parse_error, provider_response_id, system_fingerprint,
                     request_sha256, request_chars, request_utf8_bytes,
-                    transport_error, http_status, attempts
+                    transport_error, http_status, attempts,
+                    step_index, system_prompt_sha256, user_prompt_chars,
+                    turns_shown, turns_omitted
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s
                 )
                 """,
                 (
@@ -885,6 +895,11 @@ class PostgresRunStore(RunStore):
                     usage.transport_error,
                     usage.http_status,
                     usage.attempts,
+                    site.step_index if site is not None else None,
+                    usage.system_prompt_sha256,
+                    usage.user_prompt_chars,
+                    site.turns_shown if site is not None else None,
+                    site.turns_omitted if site is not None else None,
                 ),
             )
 
