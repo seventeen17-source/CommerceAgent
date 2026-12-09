@@ -118,6 +118,13 @@ def build_task(
                 },
             )
             state.metadata[DETAILS_KEY] = details
+            # Calibration needs the same evidence the judge saw, but not the judge's verdict: a
+            # human labelling the reply must not be anchored by the grade they are supposed to check.
+            state.metadata["commerce_agent_observation"] = {
+                "reply": outcome.reply,
+                "status": outcome.status,
+                "judge_facts": getattr(outcome, "judge_facts", None),
+            }
             for title, content in detail_sections(case, state.store.get(OUTCOME_KEY), details):
                 transcript().info(content, source=SOURCE_PREFIX + title)
             state.output = ModelOutput.from_content(
