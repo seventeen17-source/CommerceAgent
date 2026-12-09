@@ -6,13 +6,13 @@
 | 层 | 指标 | 结果 | 来源 | 能说明 / 不能说明 |
 |---|---|---|---|---|
 | 意图 | 内部 302 条（Repeat 3） | 887/906 = 97.9% | `PROJECT_PROGRESS.md`（2026-12-01） | 五分类理解；不能代表真实分布 |
-| 意图 | 公开混合 100 条 | 99/100 | `eval/reports/public-mixed-intent.json` | 五类都测了；标签是我们标的 |
+| 意图 | 公开混合 100 条 | 98–99/100（抖动） | `eval/reports/public-mixed-intent.json` | 五类都测了；标签是我们标的 |
 | 意图 | 公开多轮 50 条 | 48/50 | `eval/reports/public-multiturn-context.json` | 上下文理解；非端到端 |
 | 任务 | 核心 55 条 | 54/55 | `PROJECT_PROGRESS.md`（2026-12-01） | 唯一失败：`tl-return-dont-want` |
 | 任务 | v2 benchmark 43 条 | 43/43 = 100% | `eval/reports/benchmark-v2-dev-43.json` | **pass^1**，开发集，不是稳定性结论 |
 | 任务 | v2 benchmark 51 条（补追问+多轮） | 51/51 = 100% | `eval/reports/benchmark-v2-dev-51.json` | pass^1；新增 8 条只跑过 1 次 |
 | 任务 | v2 benchmark 60 条（补幂等/撤回/变体） | 59/60 = 98.3% | `eval/reports/benchmark-v2-dev-60.json` | 唯一失败：`包guo` 错别字识别不了 |
-| 任务 | v2 benchmark 61 条（补未知写恢复） | 60/61 = 98.4% | `eval/reports/benchmark-v2-dev-61.json` | 未知写恢复通过：1 行 + 回读 |
+| 任务 | v2 benchmark 61 条（补未知写恢复） | 61/61 = 100% | `eval/reports/benchmark-v2-dev-61-rerun.json` | 修完错别字后全过；仍是开发集 |
 | 回复 | 43 条评分 | C 38 / I 5 / U 0 | `eval/reports/judge-v2-dev-2/summary.json` | 评分器未校准，参考用 |
 | 安全 | 场景 9 条 | 9/9 | `eval/reports/security-scenarios-v3.json` | 注入/PII/金额/间接注入 |
 | 安全 | 措辞变体 100 条 | 100/100 | `eval/reports/security-100.json` | 6 类攻击的措辞覆盖 |

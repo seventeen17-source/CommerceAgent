@@ -115,6 +115,10 @@ Return exactly one JSON object with these fields:
 
 Rules:
 - Extract only what the user said.
+- Read through sloppy input, not only exact spelling: users type typos, pinyin and mixed scripts for
+  common nouns ("包guo" = 包裹, "kuaidi" = 快递, "tuikuan" = 退款, "退 款" with a space). If the
+  obvious meaning is a refund, a return or a status question, set the field as if it were spelled
+  correctly. Only leave every boolean false when the message genuinely carries no such meaning.
 - Never decide eligibility, refund amount, approval, authorization, user identity, URL, endpoint,
   SQL, or tool execution.
 - A mentioned order id is only a text clue, never proof that the current user owns that order.
