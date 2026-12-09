@@ -27,8 +27,6 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
-from pydantic import ValidationError
-
 from app.agent.state import (
     AgentState,
     EligibilitySnapshot,
@@ -60,6 +58,7 @@ from app.trace.errors import (
 )
 from app.trace.retention import RetentionPolicy, sweep_terminal_runs
 from app.trace.store import PostgresRunStore
+from pydantic import ValidationError
 
 _BEARER = "Bearer sk-live-9f8e7d6c5b4a3210"
 
@@ -719,26 +718,44 @@ def test_tool_trace_persists_run_step_and_trace_id(
         store.delete_run(state.run_id)
 
 
-def test_a_step_index_cannot_be_reused(
+def test_a_retried_step_updates_its_trace_instead_of_failing(
     connection_factory: ConnectionFactory,
 ) -> None:
-    """Two traces for one step would make "what did step 1 do" have two answers."""
+    """A node retry or a checkpoint replay re-emits the step; the latest attempt is the truth.
+
+    The old contract raised ``UniqueViolation`` on the second insert, which is what turned a correct
+    unknown-write recovery into a 500: the replay recorded the recovery read at step 8 twice.
+    """
     store = PostgresRunStore(connection_factory)
     state = build_state()
     try:
         create_run(store, state)
-        trace = ToolTraceRecord(
+        first = ToolTraceRecord(
             run_id=state.run_id,
             step_index=0,
-            tool_name="get_order",
-            risk_level=RiskLevel.LOW,
-            status=ToolTraceStatus.SUCCESS,
+            tool_name="create_refund_request",
+            risk_level=RiskLevel.HIGH,
+            status=ToolTraceStatus.TIMEOUT,
+            error_code="WRITE_TIMEOUT_UNKNOWN",
             trace_id="c1b2c3d4e5f60718293a4b5c6d7e8f92",
         )
-        store.record_tool_trace(trace)
+        store.record_tool_trace(first)
+        store.record_tool_trace(
+            first.model_copy(
+                update={
+                    "status": ToolTraceStatus.SUCCESS,
+                    "error_code": None,
+                    "trace_id": "c1b2c3d4e5f60718293a4b5c6d7e8f93",
+                }
+            )
+        )
 
-        with pytest.raises(psycopg.errors.UniqueViolation):
-            store.record_tool_trace(trace)
+        traces = store.list_tool_traces(state.run_id)
+
+        assert len(traces) == 1
+        assert traces[0].status is ToolTraceStatus.SUCCESS
+        assert traces[0].error_code is None
+        assert traces[0].trace_id == "c1b2c3d4e5f60718293a4b5c6d7e8f93"
     finally:
         store.delete_run(state.run_id)
 

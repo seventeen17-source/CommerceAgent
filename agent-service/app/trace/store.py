@@ -815,9 +815,13 @@ class PostgresRunStore(RunStore):
     def record_tool_trace(self, trace: ToolTraceRecord) -> None:
         """Persist one tool call: ``run_id + step_index + trace_id`` plus its outcome summary.
 
-        The unique constraint on ``(run_id, step_index)`` is left to the database to enforce.
-        Catching the ``UniqueViolation`` and translating it would add a branch the caller cannot act
-        on -- a duplicate step index is a graph bug, and the integrity error is the honest report.
+        A step can be executed more than once: the graph retries a node, and a run resumed from a
+        checkpoint replays the node it stopped in. Both re-emit the same step, so the insert is
+        idempotent on ``(run_id, step_index)`` and the **latest** attempt wins -- the row means "this
+        step ran", not "this step ran once". Before this, the second insert raised
+        ``UniqueViolation`` and turned a correct recovery path into a 500: the unknown-write case
+        (write commits, caller sees a timeout, Agent re-reads authority) crashed here after doing
+        exactly the right thing.
         """
         payload = trace.durable_payload(path="tool_trace")
         with self._connect() as connection, transaction(connection) as cursor:
@@ -827,6 +831,16 @@ class PostgresRunStore(RunStore):
                     run_id, step_index, tool_name, risk_level, input_summary, output_summary,
                     status, error_code, retryable, latency_ms, trace_id
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (run_id, step_index) DO UPDATE SET
+                    tool_name = EXCLUDED.tool_name,
+                    risk_level = EXCLUDED.risk_level,
+                    input_summary = EXCLUDED.input_summary,
+                    output_summary = EXCLUDED.output_summary,
+                    status = EXCLUDED.status,
+                    error_code = EXCLUDED.error_code,
+                    retryable = EXCLUDED.retryable,
+                    latency_ms = EXCLUDED.latency_ms,
+                    trace_id = EXCLUDED.trace_id
                 """,
                 (
                     trace.run_id,
