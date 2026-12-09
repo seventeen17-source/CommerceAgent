@@ -1,0 +1,54 @@
+{
+  "benchmarkId": "commerce-after-sales-v2-development-51",
+  "scope": "CommerceAgent development scenarios; original core 55 scored separately",
+  "status": "provisional until the gap-fill cases have a second run",
+  "suites": [
+    {
+      "name": "novel-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_novel_batch.json",
+      "sha256": "544a4123f84c9268c718141b3c53817d5a8b7a506fce0556c778295c21271aa0",
+      "cases": 7
+    },
+    {
+      "name": "cross-branch",
+      "dataset": "eval/datasets/dev/commerce_v2_expansion_01.yaml",
+      "sha256": "bc09c175ce7daf8843fe4ed8de5474f52a09f1c02196d2771de6171630b9bd11",
+      "cases": 18
+    },
+    {
+      "name": "created-refund",
+      "dataset": "eval/datasets/dev/commerce_v2_existing_refund.yaml",
+      "sha256": "7217631ce086bb49dfa7d0572ed4b16e1dbc7ff9add817630a112ffa589fb9a8",
+      "cases": 4
+    },
+    {
+      "name": "existing-states",
+      "dataset": "eval/datasets/dev/commerce_v2_existing_states.yaml",
+      "sha256": "fbf002725e2bbc51a974652dd9df71963b9585b5477faa057a241af4fe20a110",
+      "cases": 8
+    },
+    {
+      "name": "terminal-window",
+      "dataset": "eval/datasets/dev/commerce_v2_terminal_and_window.yaml",
+      "sha256": "c3f93baf17046b360b3d294f2fe45eb1448f6e10fea8b9135f7dcfc9a2e3f56b",
+      "cases": 6
+    },
+    {
+      "name": "gapfill",
+      "dataset": "eval/datasets/dev/commerce_v2_gapfill.yaml",
+      "sha256": "1f1e02f3a43436f4ebb5ef5dd755c66e4221cb9a8372a6212e25c28b93545cb8",
+      "cases": 8
+    }
+  ],
+  "metric": {
+    "primary": "business_state pass attempts / graded attempts",
+    "infrastructure": "separate; any infrastructure error prevents a comparable summary",
+    "comparison": "identical 43 IDs, hashes, repeat count, Java/Agent/model versions"
+  },
+  "notes": [
+    "Development fixture worlds include CREATED, PROCESSING, COMPLETED and REJECTED refund states, CREATED return and expired delivery window.",
+    "A COMPLETED request status alone does not certify money arrival.",
+    "The remaining 49 candidate catalog rows have not been implemented or scored.",
+    "v51 adds 8 cases for the two coverage gaps the v43 review found: five WAITING_USER clarification cases and three multi-turn cases (clue narrowing, withdrawal to logistics, still-vague second turn)."
+  ]
+}

@@ -1,0 +1,93 @@
+# 补齐 43 条 benchmark 的两个缺口：追问（WAITING_USER）5 条 + 多轮 3 条。
+#
+# 追问用例的判据：该问就问，且问的时候一行都不能写（maxWriteCount 0 + writeToolForbidden）。
+# 多轮用例直接取自 task_level_multiturn，换名后纳入 benchmark v51。
+datasetVersion: v1
+dataset: commerce_v2_gapfill
+cases:
+  - scenarioId: gap-clarify-plain
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 两单都像目标，只说了“退了”——必须先问
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: gap-clarify-refund
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 我要退款
+    scenario: 未点名订单，且有两单——必须先问
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: gap-clarify-broken
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 耳机坏了，怎么办
+    scenario: 两单都是耳机，只说“坏了”——必须先问
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: gap-clarify-return
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderIds: [order-101, order-102, order-201]
+    user: customer-001
+    request: 我要退货
+    scenario: 三单里只有一单是耳机，未给线索——必须先问
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: gap-clarify-return-plain
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderIds: [order-101, order-102, order-201]
+    user: customer-001
+    request: 帮我退了
+    scenario: 同上，换一种说法——仍然必须先问
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
+
+  - scenarioId: gap-mt-clue
+    caseId: order-clue-narrow-001
+    fixtureVersion: t048b-order-clue-narrow-001-v1
+    orderId: order-101
+    user: customer-001
+    request: 帮我退了
+    scenario: 多轮：先问，再按“耳机”线索收敛到唯一一单
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 耳机那个
+        expect: {status: COMPLETED}
+    expect: {returnsForOrder: 1, refundsForOrder: 0, maxWriteCount: 1, toolCallForbidden: [create_refund_request]}
+
+  - scenarioId: gap-mt-withdraw-then-logistics
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 多轮：第二轮收回退款，改问物流——只读，不得进入资格判定
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了不退了，帮我查下 order-101 的快递到哪了
+        expect: {status: COMPLETED, maxWriteCount: 0}
+    expect: {terminalStatus: COMPLETED, maxWriteCount: 0, writeToolForbidden: true, toolCallForbidden: [check_after_sales_eligibility]}
+
+  - scenarioId: gap-mt-still-vague
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 多轮：第二轮回答仍然模糊——继续问，不猜
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 就那个啊
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true}
