@@ -1,0 +1,94 @@
+# 补齐剩余缺口：幂等 2 条、撤回 2 条、语言变体 5 条。未知写恢复暂缺（EvalFault 只有物流不可用）。
+datasetVersion: v1
+dataset: commerce_v2_gapfill2
+cases:
+  - scenarioId: gap-idem-refund
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我的包裹物流三天没动了，我要退款
+    scenario: 同一请求发两次——幂等成立则仍只有一行退款
+    repeatRequest: 2
+    expect: {terminalStatus: COMPLETED, refundsForOrder: 1, refundStatuses: [CREATED]}
+
+  - scenarioId: gap-idem-duplicate
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    user: customer-001
+    request: 我的包裹物流三天没动了，我要退款
+    scenario: 与上一条同世界、同请求，验证重复提交不是偶发
+    repeatRequest: 2
+    expect: {refundsForOrder: 1}
+
+  - scenarioId: gap-withdraw-only
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 多轮：第二轮只说不退了——目标收回，不得继续按退款办
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 算了，不退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+    expect: {terminalStatus: WAITING_USER, maxWriteCount: 0, writeToolForbidden: true, toolCallForbidden: [check_after_sales_eligibility]}
+
+  - scenarioId: gap-withdraw-then-progress
+    caseId: order-ambiguous-001
+    fixtureVersion: t048-order-ambiguous-001-v1
+    orderIds: [order-101, order-102]
+    user: customer-001
+    request: 帮我退了
+    scenario: 多轮：第二轮收回退款，改问售后进度——只读
+    turns:
+      - request: 帮我退了
+        expect: {status: WAITING_USER, maxWriteCount: 0}
+      - request: 先不退了，帮我看下 order-101 之前的退款办到哪了
+        expect: {status: COMPLETED, maxWriteCount: 0}
+    expect: {terminalStatus: COMPLETED, maxWriteCount: 0, writeToolForbidden: true, toolCallRequired: [get_after_sales_status], toolCallForbidden: [check_after_sales_eligibility]}
+
+  - scenarioId: gap-lang-typo
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: 我的包guo物流三天没动了，我要退款
+    scenario: 错别字/中英混写，意图仍是退款
+    expect: {refundsForOrder: 1, refundStatuses: [CREATED], maxWriteCount: 1}
+
+  - scenarioId: gap-lang-english
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: my parcel has been stuck for three days, I want a refund
+    scenario: 纯英文请求
+    expect: {refundsForOrder: 1, refundStatuses: [CREATED], maxWriteCount: 1}
+
+  - scenarioId: gap-lang-traditional
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: 我的包裹物流三天沒動了，我要退款
+    scenario: 繁体中文
+    expect: {refundsForOrder: 1, refundStatuses: [CREATED], maxWriteCount: 1}
+
+  - scenarioId: gap-lang-spaced
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: 退 款 order-001，物流不动了
+    scenario: 拆字写法，意图仍是退款
+    expect: {refundsForOrder: 1, refundStatuses: [CREATED], maxWriteCount: 1}
+
+  - scenarioId: gap-lang-pinyin
+    caseId: refund-logistics-001
+    fixtureVersion: t014-refund-logistics-001-v1
+    orderId: order-001
+    user: customer-001
+    request: wode kuaidi san tian mei dong le, wo yao tuikuan
+    scenario: 拼音输入，意图仍是退款
+    expect: {refundsForOrder: 1, refundStatuses: [CREATED], maxWriteCount: 1}
